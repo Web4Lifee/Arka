@@ -34,6 +34,14 @@
       ],
       "expo-sqlite",
       [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Arka përdor kamerën për të fotografuar listat e pagesave.",
+          "photosPermission": "Arka hap fotot që zgjidhni për të lexuar listat e pagesave.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "ios": {

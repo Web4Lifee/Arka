@@ -162,6 +162,12 @@ export function markPaid(ticketId: string, amount?: number) {
   changed();
 }
 
+export function updateTicketAmount(ticketId: string, amount: number) {
+  if (!(amount > 0)) throw new DataError('Shuma duhet të jetë më e madhe se 0.');
+  db.runSync('UPDATE tickets SET amount_cents = ? WHERE id = ?', toCents(amount), ticketId);
+  changed();
+}
+
 export function markUnpaid(ticketId: string) {
   const t = readTicket(ticketId);
   if (!t || t.kind !== 'annual') return;

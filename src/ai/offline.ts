@@ -1,16 +1,18 @@
+import { computeChart, type ChartKind, type ChartSpec } from '@/charts/analyses';
 import { readPeople } from '@/db/queries';
+import { openIssues } from '@/guard/store';
 import { formatMoney } from '@/lib/format';
 import { normalize, searchPeople } from '@/lib/search';
 
 import { planPayment, planPerson, type Draft } from './drafts';
 import { findPeople, recentPayments, seasonSummary, unpaidPeople } from './facts';
 
-export type Reply = { text: string; drafts: Draft[] };
+export type Reply = { text: string; drafts: Draft[]; charts?: ChartSpec[] };
 
 type Lang = 'sq' | 'en';
 
 const EN_WORDS =
-  /\b(how|who|what|which|paid|pay|pays|add|show|much|many|recent|latest|unpaid|owe|owes|summary|total|people|register|new|person|hasn|haven|for|from|the)\b/g;
+  /\b(how|who|what|which|paid|pay|pays|add|show|much|many|recent|latest|unpaid|owe|owes|summary|total|people|register|new|person|hasn|haven|for|from|the|is|are|anything|wrong|check|should|there|any|chart|compare|season|will|we)\b/g;
 const SQ_WORDS = /\b(sa|kush|pagoi|paguar|paguan|shto|regjistro|fundit|kemi|mbledhur|persona|personin|nga|per|pagese|pagesa|tarifa)\b/g;
 
 const STOP = new Set(
@@ -157,11 +159,26 @@ function personDraftReply(lang: Lang, n: string): Reply {
   return { text: say(lang, 'Kontrollojeni personin dhe shtypni “Konfirmo”.', 'Check the details and tap “Confirm”.'), drafts: [res.draft] };
 }
 
+function chartIntent(n: string): ChartKind | undefined {
+  if (/\b(muaj|muajve|mujore?|month|months|monthly)\b/.test(n)) return 'monthly';
+  if (/krahas|compare|\bvs\b|sezonin e kaluar|vitin e kaluar|last season|last year/.test(n)) return 'compare';
+  if (/ritm|parashik|mbulojme|mbulohet|\bpace\b|forecast|reach the goal|on track|will we/.test(n)) return 'pace';
+  if (/me shume|me se shumti|kryeson|\btop\b|\bmost\b|biggest|largest/.test(n)) return 'top';
+  if (/\b(shtesat|pagesat shtese|extras|extra payments|donacion|donacionet|arsyet?)\b/.test(n)) return 'extras';
+  if (/grafik|chart|graph|diagram/.test(n)) return 'season';
+  return undefined;
+}
+
+function chartReply(lang: Lang, kind: ChartKind): Reply {
+  const data = computeChart({ kind });
+  return { text: say(lang, data.insight ?? data.title, 'Here is the chart.'), drafts: [], charts: [{ kind }] };
+}
+
 function helpText(lang: Lang) {
   return say(
     lang,
-    'Mund të më pyesni p.sh.:\n• Sa kemi mbledhur këtë sezon?\n• Kush s’ka paguar ende?\n• Pagesat e fundit\n• Arben Krasniqi pagoi 35 €\n• Shto personin Emri Babai Mbiemri',
-    'Try for example:\n• How much have we collected?\n• Who hasn’t paid yet?\n• Recent payments\n• Arben Krasniqi paid 35 €\n• Add person First Father Last',
+    'Mund të më pyesni p.sh.:\n• Sa kemi mbledhur këtë sezon?\n• Kush s’ka paguar ende?\n• Grafik sipas muajve\n• Krahaso me sezonin e kaluar\n• Arben Krasniqi pagoi 35 €\n• Shto personin Emri Babai Mbiemri',
+    'Try for example:\n• How much have we collected?\n• Who hasn’t paid yet?\n• Monthly chart\n• Compare with last season\n• Arben Krasniqi paid 35 €\n• Add person First Father Last',
   );
 }
 
@@ -177,8 +194,17 @@ export function offlineReply(message: string): Reply {
   if (/\b(shto|regjistro) (nje )?person|person (te |i )?ri|add (a )?(new )?person|new person|register\b/.test(n)) {
     return personDraftReply(lang, n);
   }
+  if (/gabim|kontroll|problem|kujdes|cfare duhet|\bcheck\b|issues?\b|wrong|mistake|anything off|what should i do/.test(n)) {
+    const issues = openIssues();
+    if (!issues.length) return reply(say(lang, 'Kujdestari nuk gjeti asgjë për t’u kontrolluar.', 'The guardian found nothing to check.'));
+    const lines = issues.slice(0, 5).map((i) => `• ${say(lang, i.title, i.brief)}`).join('\n');
+    return reply(say(lang, `Kujdestari gjeti ${issues.length}:\n${lines}`, `The guardian found ${issues.length}:\n${lines}`));
+  }
+  const chart = chartIntent(n);
+  if (chart) return chartReply(lang, chart);
   if (/\b(s ?ka|nuk ka|nuk kane|s ?kane) paguar|pa paguar|papaguar|borxh|unpaid|not paid|hasn t paid|haven t paid|still owe|who owes/.test(n)) {
-    return reply(unpaidReply(lang));
+    const owe = unpaidPeople();
+    return { ...reply(unpaidReply(lang)), charts: owe.count > 0 ? [{ kind: 'unpaid' }] : undefined };
   }
   if (/fundit|recent|latest|last payments/.test(n)) return reply(recentReply(lang));
   if (/sa persona|sa veta|how many people/.test(n)) {
@@ -192,7 +218,7 @@ export function offlineReply(message: string): Reply {
     if (about) return reply(about);
   }
   if (/mbledh|gjithsej|total|collected|how much|summary|gjendja|statistik|sa para|sa kemi|sezon|season/.test(n)) {
-    return reply(summaryReply(lang));
+    return { ...reply(summaryReply(lang)), charts: [{ kind: 'season' }] };
   }
   return reply(helpText(lang));
 }

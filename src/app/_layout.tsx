@@ -9,8 +9,10 @@ import { AppState, Platform } from 'react-native';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { colors } from '@/constants/theme';
 import { startDueSeasons } from '@/db/actions';
+import { seedOnFirstRun } from '@/db/demo';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+seedOnFirstRun();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(
@@ -41,6 +43,7 @@ export default function RootLayout() {
         <Stack.Screen name="person/new" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="person/[id]" />
         <Stack.Screen name="ticket/[id]" />
+        <Stack.Screen name="scan" options={{ animation: 'slide_from_bottom' }} />
       </Stack>
     </>
   );

@@ -9,12 +9,15 @@ import {
 } from 'expo-ai';
 import { Platform } from 'react-native';
 
+import { CHART_KINDS, computeChart, type ChartSpec } from '@/charts/analyses';
+import { openIssues } from '@/guard/store';
+
 import { describeDraft, planPayment, planPerson, type Draft } from './drafts';
 import { contextLine, findPeople, recentPayments, seasonSummary, unpaidPeople } from './facts';
 
 export type DeviceModel =
   | { status: 'checking' }
-  | { status: 'ready'; name: string; contextTokens: number | null }
+  | { status: 'ready'; name: string; contextTokens: number | null; readsPhotos: boolean }
   | { status: 'downloadable' | 'downloading'; progress: number | null }
   | { status: 'off'; reason: string };
 
@@ -39,7 +42,11 @@ const REASONS: Record<string, string> = {
 export const reasonText = (reason: string) => REASONS[reason] ?? `Modeli në pajisje nuk është në dispozicion (${reason}).`;
 
 function toState(a: ModelAvailability): DeviceModel {
-  if (a.status === 'available') return { status: 'ready', name: modelName, contextTokens: a.capabilities.contextTokens };
+  if (a.status === 'available') {
+    const c = a.capabilities;
+    const readsPhotos = Platform.OS === 'ios' ? c.imageTools === 'supported' : c.images !== 'unsupported';
+    return { status: 'ready', name: modelName, contextTokens: c.contextTokens, readsPhotos };
+  }
   if (a.status === 'unavailable') return { status: 'off', reason: a.reason };
   if (a.status === 'not-ready') return { status: 'off', reason: 'model-unavailable' };
   return { status: a.status, progress: a.progress };
@@ -64,12 +71,38 @@ Rules:
 - If the person does not exist, offer to register them with prepareNewPerson (it needs first name, father's name and last name).
 - preparePayment and prepareNewPerson do not save anything. They show a card that the user confirms. Never say a payment was saved.
 - Keep replies short: one to four sentences, plain text, no tables, no markdown.
+- For trends, comparisons, rankings, forecasts or "show me" questions, call showChart and then say in one or two sentences what it shows.
+- When asked if something is wrong, what to check, or what to do next, call checkIssues and explain the most important points.
 - Reply in the language the user wrote in.`;
 
-export type DraftSink = { drafts: Draft[] };
+export type DraftSink = { drafts: Draft[]; charts: ChartSpec[] };
 
 function buildTools(sink: DraftSink) {
   return [
+    {
+      name: 'checkIssues',
+      description:
+        'Problems the app found in the data: possible typos in amounts, double entries, people who owe several seasons, people who usually pay by now, risk of missing the goal.',
+      inputSchema: schema.object({}),
+      execute: () => {
+        const issues = openIssues();
+        return issues.length ? issues.map((i) => `- ${i.brief}`).join('\n') : 'Nothing to check, the data looks fine.';
+      },
+    },
+    {
+      name: 'showChart',
+      description:
+        'Show a chart in the chat. season = totals of a season, monthly = money collected per month, compare = seasons side by side, top = who paid the most, extras = extra payments by reason, pace = progress toward the goal with a forecast, unpaid = who still owes.',
+      inputSchema: schema.object({
+        chart: schema.enum(CHART_KINDS),
+        season: schema.optional(schema.integer({ minimum: 2000, maximum: 2100, description: 'Start year of the season, e.g. 2026 for 2026/27. Omit for the active season.' })),
+      }),
+      execute: ({ chart, season }: { chart: ChartSpec['kind']; season?: number }) => {
+        const spec: ChartSpec = { kind: chart, season };
+        sink.charts.push(spec);
+        return `Chart shown to the user. Data: ${computeChart(spec).brief}`;
+      },
+    },
     {
       name: 'seasonSummary',
       description: 'Totals for the active season: collected, goal, remaining, who paid the yearly fee, what is still owed.',

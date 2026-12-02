@@ -49,6 +49,10 @@ const ICONS = {
   chip: { ios: 'cpu', android: 'memory', web: 'memory' },
   database: { ios: 'externaldrive.fill', android: 'database', web: 'database' },
   stop: { ios: 'stop.fill', android: 'stop', web: 'stop' },
+  scan: { ios: 'doc.text.viewfinder', android: 'document_scanner', web: 'document_scanner' },
+  camera: { ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' },
+  photo: { ios: 'photo.on.rectangle', android: 'photo_library', web: 'photo_library' },
+  shield: { ios: 'checkmark.shield.fill', android: 'verified_user', web: 'verified_user' },
 } satisfies Record<string, SymbolName>;
 
 export type IconName = keyof typeof ICONS;

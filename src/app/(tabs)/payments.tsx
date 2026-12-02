@@ -61,6 +61,7 @@ export default function PaymentsScreen() {
             {people.length === 1 ? '1 person i regjistruar' : `${people.length} persona të regjistruar`}
           </AppText>
         </View>
+        <IconButton icon="scan" label="Skano listën" size={46} onPress={() => router.push('/scan')} />
         <IconButton
           icon="personAdd"
           label="Regjistro person të ri"

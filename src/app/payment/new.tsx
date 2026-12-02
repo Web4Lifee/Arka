@@ -13,6 +13,7 @@ import { colors, font, radius, shadow, space } from '@/constants/theme';
 import { useSeasonInfo } from '@/data/seasons';
 import { addPerson, createPayment } from '@/db/actions';
 import { usePeople, useSettings, useTickets } from '@/db/queries';
+import { confirmPayments } from '@/guard/guard';
 import { formatMoney, fullName, parseAmount, receiptNumber } from '@/lib/format';
 import { attempt, haptic } from '@/lib/platform';
 import { comparePeople, searchPeople } from '@/lib/search';
@@ -111,9 +112,10 @@ export default function NewPaymentScreen() {
   const toggleReason = (r: string) =>
     setReasons(selectedReasons.includes(r) ? selectedReasons.filter((x) => x !== r) : [...selectedReasons, r]);
 
-  const save = () =>
+  const save = async () => {
+    if (!canSave || !person || !option) return;
+    if (!(await confirmPayments([{ personId: person.id, amount }]))) return;
     attempt(() => {
-      if (!canSave || !person || !option) return;
       const ticket = createPayment({
         personId: person.id,
         amount,
@@ -125,6 +127,7 @@ export default function NewPaymentScreen() {
       haptic.success();
       router.replace({ pathname: '/ticket/[id]', params: { id: ticket.id, created: '1' } });
     });
+  };
 
   if (!person) {
     const [first = '', ...rest] = debounced.trim().split(/\s+/);

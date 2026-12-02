@@ -55,6 +55,13 @@ const migrations: string[] = [
     created_at TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE meta (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+  );
+  `,
+  `ALTER TABLE chat ADD COLUMN charts TEXT;`,
 ];
 
 function migrate() {

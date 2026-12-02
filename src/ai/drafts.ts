@@ -33,12 +33,15 @@ type Result<T> = { ok: true; draft: T } | { ok: false; error: string };
 
 const draftId = () => Math.random().toString(36).slice(2, 10);
 
+export type Claimed = { tickets: Set<string>; newAnnual: Set<string> };
+
 export function planPayment(input: {
   personId: string;
   amount: number;
   type: 'yearly' | 'extra';
   note?: string;
   reason?: string;
+  claimed?: Claimed;
 }): Result<Draft> {
   const person = readPerson(input.personId);
   if (!person) return { ok: false, error: 'No person with that id. Call findPeople first and use the id it returns.' };
@@ -64,11 +67,13 @@ export function planPayment(input: {
     return { ok: true, draft: { ...base, annual: false, seasonLabel: info.label(info.active) } };
   }
 
-  const open = own.filter((t) => t.status === 'unpaid').sort((a, b) => a.season - b.season)[0];
+  const open = own
+    .filter((t) => t.status === 'unpaid' && !input.claimed?.tickets.has(t.id))
+    .sort((a, b) => a.season - b.season)[0];
   if (open) {
     return { ok: true, draft: { ...base, annual: true, settleTicketId: open.id, seasonLabel: info.label(open.season) } };
   }
-  if (own.some((t) => t.season === info.active)) {
+  if (own.some((t) => t.season === info.active) || input.claimed?.newAnnual.has(person.id)) {
     return {
       ok: false,
       error: `${base.personName} already paid the yearly fee for ${info.label(info.active)}. Suggest an extra payment instead.`,

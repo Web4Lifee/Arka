@@ -2,6 +2,8 @@ import type { LanguageModelSession } from 'expo-ai';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { computeChart, type ChartKind } from '@/charts/analyses';
+import { confirmPayments } from '@/guard/guard';
 import { attempt, haptic } from '@/lib/platform';
 
 import { clearChat, saveMessage, updateDraft } from './chat';
@@ -30,7 +32,7 @@ export function useAssistant() {
   const [model, setModel] = useState<DeviceModel>({ status: 'checking' });
   const [pending, setPending] = useState<Pending | null>(null);
   const session = useRef<LanguageModelSession | null>(null);
-  const sink = useRef<DraftSink>({ drafts: [] });
+  const sink = useRef<DraftSink>({ drafts: [], charts: [] });
   const controller = useRef<AbortController | null>(null);
   const noted = useRef(new Set<string>());
 
@@ -57,6 +59,7 @@ export function useAssistant() {
 
   const askDevice = async (text: string) => {
     sink.current.drafts = [];
+    sink.current.charts = [];
     session.current ??= await openSession(sink.current);
     const ctrl = new AbortController();
     controller.current = ctrl;
@@ -73,7 +76,7 @@ export function useAssistant() {
         answer = ev.result.value;
       }
     }
-    return { text: answer.trim(), drafts: [...sink.current.drafts] };
+    return { text: answer.trim(), drafts: [...sink.current.drafts], charts: [...sink.current.charts] };
   };
 
   const send = async (raw: string) => {
@@ -88,7 +91,8 @@ export function useAssistant() {
         for (let round = 0; round < 2; round++) {
           try {
             const r = await askDevice(text);
-            saveMessage({ role: 'assistant', text: r.text || '…', engine: 'device', drafts: r.drafts });
+            const fallback = r.charts.length ? '' : '…';
+            saveMessage({ role: 'assistant', text: r.text || fallback, engine: 'device', drafts: r.drafts, charts: r.charts });
             return;
           } catch (e) {
             const code = errorCode(e);
@@ -108,7 +112,13 @@ export function useAssistant() {
         }
       }
       const r = offlineReply(text);
-      saveMessage({ role: 'assistant', text: note ? `${r.text}\n\n${note}` : r.text, engine: 'local', drafts: r.drafts });
+      saveMessage({
+        role: 'assistant',
+        text: note ? `${r.text}\n\n${note}` : r.text,
+        engine: 'local',
+        drafts: r.drafts,
+        charts: r.charts,
+      });
     } finally {
       controller.current = null;
       setPending(null);
@@ -117,18 +127,28 @@ export function useAssistant() {
 
   const stop = () => controller.current?.abort();
 
+  const quickChart = (kind: ChartKind, label: string) => {
+    if (pending) return;
+    haptic.tap();
+    const data = computeChart({ kind });
+    saveMessage({ role: 'user', text: label, drafts: [] });
+    saveMessage({ role: 'assistant', text: data.insight ?? '', drafts: [], charts: [{ kind }] });
+  };
+
   const clear = () => {
     stop();
     dropSession();
     clearChat();
   };
 
-  const confirmDraft = (messageId: string, draft: Draft) =>
+  const confirmDraft = async (messageId: string, draft: Draft) => {
+    if (draft.kind === 'payment' && !(await confirmPayments([{ personId: draft.personId, amount: draft.amount }]))) return;
     attempt(() => {
       const savedId = applyDraft(draft);
       updateDraft(messageId, draft.id, { state: 'saved', savedId });
       haptic.success();
     });
+  };
 
   const dismissDraft = (messageId: string, draft: Draft) => updateDraft(messageId, draft.id, { state: 'dismissed' });
 
@@ -139,5 +159,5 @@ export function useAssistant() {
       .catch(recheck);
   };
 
-  return { model, pending, send, stop, clear, confirmDraft, dismissDraft, download };
+  return { model, pending, send, stop, clear, confirmDraft, dismissDraft, download, quickChart };
 }

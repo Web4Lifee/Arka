@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -5,6 +6,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -17,11 +19,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useChat, type ChatMessage } from '@/ai/chat';
 import { modelName, reasonText, type DeviceModel } from '@/ai/device';
 import { useAssistant, type Pending } from '@/ai/useAssistant';
+import { QUICK_CHARTS } from '@/charts/analyses';
+import { ChartCard } from '@/components/chat/ChartCard';
 import { DraftCard } from '@/components/chat/DraftCard';
 import { Icon } from '@/components/Icon';
 import { useKeyboardVisible } from '@/components/TabBar';
 import { AppText, Button, IconButton } from '@/components/ui';
 import { colors, font, radius, shadow, space } from '@/constants/theme';
+import { useSeasonInfo } from '@/data/seasons';
+import { usePeople, useSettings, useTickets } from '@/db/queries';
 import { confirm, haptic } from '@/lib/platform';
 
 const TOOL_LABELS: Record<string, string> = {
@@ -33,14 +39,11 @@ const TOOL_LABELS: Record<string, string> = {
   prepareNewPerson: 'Duke përgatitur personin…',
 };
 
-const DEVICE_EXAMPLES = [
-  'How much have we collected this season?',
-  'Who still has to pay the yearly fee?',
-  'Show the last payments',
-  'Arben Krasniqi paid 35 euros',
-];
-
-const LOCAL_EXAMPLES = ['Sa kemi mbledhur këtë sezon?', 'Kush s’ka paguar ende?', 'Pagesat e fundit', 'Arben Krasniqi pagoi 35 €'];
+function examples(onDevice: boolean, name: string, fee: number) {
+  return onDevice
+    ? ['How much have we collected this season?', 'Who still has to pay the yearly fee?', 'Show the last payments', `${name} paid ${fee} euros`]
+    : ['Sa kemi mbledhur këtë sezon?', 'Kush s’ka paguar ende?', 'Pagesat e fundit', `${name} pagoi ${fee} €`];
+}
 
 type Item = ChatMessage | { id: 'pending'; pending: Pending };
 
@@ -48,9 +51,19 @@ export default function AssistantScreen() {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardVisible();
   const messages = useChat();
-  const { model, pending, send, stop, clear, confirmDraft, dismissDraft, download } = useAssistant();
+  const { model, pending, send, stop, clear, confirmDraft, dismissDraft, download, quickChart } = useAssistant();
   const [input, setInput] = useState('');
   const onDevice = model.status === 'ready';
+  const people = usePeople();
+  const tickets = useTickets();
+  const fee = useSettings().annualFee;
+  const active = useSeasonInfo().active;
+
+  const payer = useMemo(() => {
+    const open = tickets.find((t) => t.kind === 'annual' && t.status === 'unpaid' && t.season === active);
+    const p = people.find((x) => x.id === open?.personId) ?? people[0];
+    return p ? `${p.firstName} ${p.lastName}` : 'Arben Krasniqi';
+  }, [people, tickets, active]);
 
   const items = useMemo<Item[]>(() => {
     const list: Item[] = [...messages].reverse();
@@ -83,6 +96,7 @@ export default function AssistantScreen() {
             </AppText>
           </View>
         </View>
+        <IconButton icon="scan" label="Skano listën" onPress={() => router.push('/scan')} />
         {messages.length ? <IconButton icon="trash" label="Fshi bisedën" onPress={onClear} /> : null}
       </View>
 
@@ -107,11 +121,30 @@ export default function AssistantScreen() {
           )
         }
         ListEmptyComponent={
-          <Intro onDevice={onDevice} examples={onDevice ? DEVICE_EXAMPLES : LOCAL_EXAMPLES} onPick={submit} />
+          <Intro onDevice={onDevice} examples={examples(onDevice, payer, fee)} onPick={submit} />
         }
       />
 
       <View style={[styles.composer, { paddingBottom: bottom }]}>
+        {!keyboard ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.quick}
+            style={styles.quickRow}>
+            {QUICK_CHARTS.map((q) => (
+              <Pressable
+                key={q.kind}
+                disabled={!!pending}
+                onPress={() => quickChart(q.kind, q.label)}
+                style={({ pressed }) => [styles.quickChip, (pressed || pending) && { opacity: 0.5 }]}>
+                <Icon name="flag" size={12} color={colors.primaryDark} />
+                <Text style={styles.quickText}>{q.label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
         <View style={styles.inputWrap}>
           <TextInput
             value={input}
@@ -192,6 +225,10 @@ function Intro({ onDevice, examples, onPick, style }: IntroProps) {
           : 'Asistenti lokal kupton pyetje të thjeshta në shqip dhe anglisht. Pagesat ruhen vetëm pasi t’i konfirmoni.'}
       </AppText>
       <View style={styles.examples}>
+        <Pressable onPress={() => router.push('/scan')} style={({ pressed }) => [styles.example, styles.scanExample, pressed && { opacity: 0.7 }]}>
+          <Icon name="scan" size={18} color={colors.primaryDark} />
+          <Text style={[styles.exampleText, { color: colors.primaryDark }]}>Skano një listë me pagesa</Text>
+        </Pressable>
         {examples.map((e) => (
           <Pressable key={e} onPress={() => onPick(e)} style={({ pressed }) => [styles.example, pressed && { opacity: 0.7 }]}>
             <Text style={styles.exampleText}>{e}</Text>
@@ -213,10 +250,15 @@ function Bubble({
 }) {
   const mine = message.role === 'user';
   return (
-    <View style={[styles.row, mine && styles.rowMine]}>
-      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleBot]}>
-        <Text style={[styles.text, mine && { color: '#fff' }]}>{message.text}</Text>
-      </View>
+    <View style={[styles.row, mine && styles.rowMine, message.charts.length > 0 && styles.rowWide]}>
+      {message.text ? (
+        <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleBot]}>
+          <Text style={[styles.text, mine && { color: '#fff' }]}>{message.text}</Text>
+        </View>
+      ) : null}
+      {message.charts.map((c, i) => (
+        <ChartCard key={`${c.kind}-${i}`} spec={c} />
+      ))}
       {message.drafts.map((d) => (
         <DraftCard key={d.id} draft={d} onConfirm={() => onConfirm(d)} onDismiss={() => onDismiss(d)} />
       ))}
@@ -294,7 +336,21 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   exampleText: { fontSize: 15, color: colors.text, fontWeight: font.medium },
+  scanExample: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: colors.primarySoft, borderColor: colors.primarySoft },
+  rowWide: { maxWidth: '100%', alignSelf: 'stretch' },
   composer: { paddingHorizontal: space.lg, paddingTop: space.sm },
+  quickRow: { marginHorizontal: -space.lg, marginBottom: space.sm, flexGrow: 0 },
+  quick: { paddingHorizontal: space.lg, gap: space.sm },
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+  },
+  quickText: { fontSize: 13, fontWeight: font.semibold, color: colors.primaryDark },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'flex-end',

@@ -44,10 +44,14 @@ export default function SettingsScreen() {
   const loadDemo = async () => {
     const ok = await confirm({
       title: 'Të shtohen të dhëna prove?',
-      message: '12 persona me disa pagesa, që të provoni ekranet dhe asistentin.',
+      message: '22 persona me pagesa të rastësishme për sezonin e kaluar dhe atë aktual.',
       confirmText: 'Shto',
     });
-    if (ok && attempt(seedDemoData) !== undefined) haptic.success();
+    if (!ok) return;
+    attempt(() => {
+      seedDemoData();
+      haptic.success();
+    });
   };
 
   const wipe = async () => {

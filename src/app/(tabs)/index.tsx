@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
+import { GuardCard } from '@/components/GuardCard';
 import { TicketRow } from '@/components/Rows';
 import { AppText, Card, EmptyState, SectionHeader } from '@/components/ui';
 import { colors, font, radius, shadow, space, TAB_BAR_SPACE } from '@/constants/theme';
@@ -49,6 +50,8 @@ export default function HomeScreen() {
           <Text style={styles.datePillText}>{formatDate(new Date())}</Text>
         </View>
       </View>
+
+      <GuardCard />
 
       <View style={styles.seasonRow}>
         <SeasonArrow icon="chevronLeft" disabled={seasonIdx <= 0} onPress={() => setPicked(seasons[seasonIdx - 1])} />
@@ -123,6 +126,20 @@ export default function HomeScreen() {
         <Icon name="sparkles" size={18} color={colors.primaryDark} />
         <Text style={styles.askText} numberOfLines={1}>
           Pyet asistentin: “Kush s’ka paguar ende?”
+        </Text>
+        <Icon name="chevronRight" size={16} color={colors.primaryDark} />
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          haptic.tap();
+          router.push('/scan');
+        }}
+        style={({ pressed }) => [styles.askRow, pressed && { opacity: 0.8 }]}>
+        <Icon name="scan" size={18} color={colors.primaryDark} />
+        <Text style={styles.askText} numberOfLines={1}>
+          Skano fletoren me pagesa
         </Text>
         <Icon name="chevronRight" size={16} color={colors.primaryDark} />
       </Pressable>
