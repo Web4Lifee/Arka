@@ -8,6 +8,7 @@ type SymbolName = Exclude<ComponentProps<typeof SymbolView>['name'], string>;
 
 const ICONS = {
   home: { ios: 'house.fill', android: 'home', web: 'home' },
+  chart: { ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' },
   people: { ios: 'person.2.fill', android: 'group', web: 'group' },
   person: { ios: 'person.fill', android: 'person', web: 'person' },
   personAdd: { ios: 'person.badge.plus', android: 'person_add', web: 'person_add' },

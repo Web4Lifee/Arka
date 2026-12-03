@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { computeChart, type Bar, type ChartData, type ChartSpec, type FlowBar } from '@/charts/analyses';
 import { Icon } from '@/components/Icon';
 import { AppText } from '@/components/ui';
-import { colors, font, radius, space } from '@/constants/theme';
+import { colors, font, radius, shadow, space } from '@/constants/theme';
 import { useExpenses, usePeople, useSeasons, useSettings, useTickets } from '@/db/queries';
 import { formatMoney } from '@/lib/format';
 
@@ -27,7 +27,7 @@ export function ChartCard({ spec }: { spec: ChartSpec }) {
     <View style={styles.card}>
       <View style={styles.head}>
         <View style={styles.headIcon}>
-          <Icon name="flag" size={14} color={colors.primary} />
+          <Icon name="chart" size={18} color={colors.primary} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{data.title}</Text>
@@ -254,24 +254,24 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    padding: space.md,
-    gap: space.md,
+    padding: space.lg,
+    gap: space.lg,
     marginTop: space.sm,
     alignSelf: 'stretch',
-    minWidth: 280,
+    ...shadow.card,
   },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   headIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
+    width: 40,
+    height: 40,
+    borderRadius: 13,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { fontSize: 16, fontWeight: font.heavy, color: colors.text },
+  title: { fontSize: 17, lineHeight: 22, fontWeight: font.heavy, color: colors.text, letterSpacing: -0.2 },
   columns: { height: BAR_HEIGHT + 18, flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
   column: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 2 },
   columnBar: { width: '100%', borderRadius: 4, backgroundColor: '#A9D5BC' },
@@ -306,10 +306,10 @@ const styles = StyleSheet.create({
   tileValue: { fontSize: 15, fontWeight: font.heavy, color: colors.text },
   insight: {
     flexDirection: 'row',
-    gap: 6,
+    gap: space.sm,
     backgroundColor: colors.primarySoft,
     borderRadius: radius.md,
-    padding: space.sm,
+    padding: space.md,
   },
-  insightText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.primaryDark, fontWeight: font.medium },
+  insightText: { flex: 1, fontSize: 14, lineHeight: 19, color: colors.primaryDark, fontWeight: font.medium },
 });

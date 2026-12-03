@@ -3,8 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Draft } from '@/ai/drafts';
 import { Icon, type IconName } from '@/components/Icon';
-import { AppText, Button } from '@/components/ui';
-import { colors, font, radius, space } from '@/constants/theme';
+import { Button } from '@/components/ui';
+import { colors, font, radius, shadow, space } from '@/constants/theme';
 import { formatDate, formatMoney, receiptNumber } from '@/lib/format';
 
 type Props = {
@@ -190,63 +190,75 @@ function look(d: Draft): Look {
 
 export function DraftCard({ draft, onConfirm, onDismiss }: Props) {
   const l = look(draft);
+  const pending = draft.state === 'pending';
+  const notice = l.warning && pending ? l.warning : undefined;
 
   return (
-    <View style={[styles.card, draft.state === 'dismissed' && { opacity: 0.55 }]}>
+    <View style={[styles.card, draft.state === 'dismissed' && styles.faded]}>
       <View style={styles.head}>
         <View style={[styles.icon, { backgroundColor: l.soft }]}>
-          <Icon name={l.icon} size={18} color={l.tint} />
+          <Icon name={l.icon} size={20} color={l.tint} />
         </View>
-        <Text style={styles.title}>{l.title}</Text>
+        <Text style={styles.title} numberOfLines={2}>
+          {l.title}
+        </Text>
       </View>
 
       {l.lines.length ? (
         <View style={styles.lines}>
-          {l.lines.map(([label, value]) => (
-            <View key={label} style={styles.line}>
-              <AppText variant="caption">{label}</AppText>
-              <AppText variant="bodyStrong" style={{ flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>
+          {l.lines.map(([label, value], i) => (
+            <View key={label} style={[styles.line, i > 0 && styles.lineBorder]}>
+              <Text style={styles.lineLabel}>{label}</Text>
+              <Text style={styles.lineValue} numberOfLines={2}>
                 {value}
-              </AppText>
+              </Text>
             </View>
           ))}
         </View>
       ) : null}
 
-      {l.warning && draft.state === 'pending' ? (
-        <View style={[styles.warning, { backgroundColor: l.danger ? colors.dangerSoft : colors.surfaceMuted }]}>
-          <Icon name={l.danger ? 'alert' : 'info'} size={14} color={l.danger ? colors.danger : colors.textMuted} />
-          <Text style={[styles.warningText, l.danger && { color: colors.danger }]}>{l.warning}</Text>
+      {notice && !l.lines.length && !l.danger ? <Text style={styles.body}>{notice}</Text> : null}
+      {notice && (l.lines.length || l.danger) ? (
+        <View style={[styles.notice, l.danger && styles.noticeDanger]}>
+          <Icon name={l.danger ? 'alert' : 'info'} size={15} color={l.danger ? colors.danger : colors.textMuted} />
+          <Text style={[styles.noticeText, l.danger && { color: colors.danger }]}>{notice}</Text>
         </View>
       ) : null}
 
-      {draft.state === 'pending' ? (
+      {pending ? (
         <View style={styles.actions}>
-          <Button label="Cancel" variant="secondary" onPress={onDismiss} style={{ flex: 1 }} />
+          <Button label="Cancel" variant="secondary" onPress={onDismiss} style={styles.cancel} />
           <Button
             label={l.confirm}
             icon={l.danger ? 'trash' : 'check'}
             variant={l.danger ? 'danger' : 'primary'}
             onPress={onConfirm}
-            style={{ flex: 1.4 }}
+            style={styles.confirm}
           />
         </View>
-      ) : draft.state === 'saved' ? (
-        <Pressable
-          disabled={!l.link}
-          onPress={() => l.link && router.push(l.link.href as never)}
-          style={({ pressed }) => [styles.done, pressed && { opacity: 0.7 }]}>
-          <Icon name="checkCircle" size={16} color={colors.success} />
-          <Text style={styles.doneText}>{l.done}</Text>
-          {l.link ? (
-            <>
-              <Text style={styles.link}>{l.link.label}</Text>
-              <Icon name="chevronRight" size={14} color={colors.primary} />
-            </>
-          ) : null}
-        </Pressable>
       ) : (
-        <AppText variant="caption">Cancelled</AppText>
+        <Pressable
+          disabled={draft.state !== 'saved' || !l.link}
+          onPress={() => l.link && router.push(l.link.href as never)}
+          style={({ pressed }) => [styles.footer, pressed && { opacity: 0.6 }]}>
+          {draft.state === 'saved' ? (
+            <>
+              <Icon name="checkCircle" size={17} color={colors.success} />
+              <Text style={styles.doneText}>{l.done}</Text>
+              {l.link ? (
+                <>
+                  <Text style={styles.link}>{l.link.label}</Text>
+                  <Icon name="chevronRight" size={14} color={colors.primary} />
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <Icon name="close" size={16} color={colors.textFaint} />
+              <Text style={styles.cancelledText}>Cancelled · nothing was changed</Text>
+            </>
+          )}
+        </Pressable>
       )}
     </View>
   );
@@ -254,23 +266,41 @@ export function DraftCard({ draft, onConfirm, onDismiss }: Props) {
 
 const styles = StyleSheet.create({
   card: {
+    alignSelf: 'stretch',
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    padding: space.md,
+    padding: space.lg,
     gap: space.md,
     marginTop: space.sm,
+    ...shadow.card,
   },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  icon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, fontSize: 17, fontWeight: font.heavy, color: colors.text },
-  lines: { gap: 6 },
-  line: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
-  warning: { flexDirection: 'row', gap: 6, borderRadius: radius.md, padding: space.sm },
-  warningText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.textMuted },
+  faded: { opacity: 0.6 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  icon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, fontSize: 17, lineHeight: 22, fontWeight: font.heavy, color: colors.text, letterSpacing: -0.2 },
+  lines: { backgroundColor: colors.surfaceMuted, borderRadius: radius.md, paddingHorizontal: space.md },
+  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingVertical: 10 },
+  lineBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  lineLabel: { fontSize: 14, color: colors.textMuted },
+  lineValue: { flexShrink: 1, textAlign: 'right', fontSize: 15, fontWeight: font.semibold, color: colors.text },
+  body: { fontSize: 15, lineHeight: 21, color: colors.textMuted },
+  notice: { flexDirection: 'row', gap: space.sm, borderRadius: radius.md, padding: space.md, backgroundColor: colors.surfaceMuted },
+  noticeDanger: { backgroundColor: colors.dangerSoft },
+  noticeText: { flex: 1, fontSize: 14, lineHeight: 19, color: colors.textMuted },
   actions: { flexDirection: 'row', gap: space.sm },
-  done: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  doneText: { color: colors.success, fontWeight: font.bold, fontSize: 14, flex: 1 },
-  link: { color: colors.primary, fontWeight: font.semibold, fontSize: 14 },
+  cancel: { flex: 1 },
+  confirm: { flex: 1.5 },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingTop: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  doneText: { flex: 1, color: colors.success, fontWeight: font.bold, fontSize: 15 },
+  link: { color: colors.primary, fontWeight: font.semibold, fontSize: 15 },
+  cancelledText: { flex: 1, color: colors.textMuted, fontSize: 14 },
 });

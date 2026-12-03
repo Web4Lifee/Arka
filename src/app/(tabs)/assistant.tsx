@@ -97,7 +97,7 @@ export default function AssistantScreen() {
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[styles.header, { paddingTop: insets.top + space.md }]}>
         <View style={{ flex: 1 }}>
-          <AppText variant="title">Asistenti</AppText>
+          <AppText variant="title">Assistant</AppText>
           <View style={styles.engine}>
             <View style={[styles.dot, { backgroundColor: onDevice ? colors.success : colors.textFaint }]} />
             <AppText variant="caption">
@@ -148,7 +148,7 @@ export default function AssistantScreen() {
                 disabled={!!pending}
                 onPress={() => quickChart(q.kind, q.label)}
                 style={({ pressed }) => [styles.quickChip, (pressed || pending) && { opacity: 0.5 }]}>
-                <Icon name="flag" size={12} color={colors.primaryDark} />
+                <Icon name="chart" size={12} color={colors.primaryDark} />
                 <Text style={styles.quickText}>{q.label}</Text>
               </Pressable>
             ))}
@@ -259,7 +259,7 @@ function Bubble({
 }) {
   const mine = message.role === 'user';
   return (
-    <View style={[styles.row, mine && styles.rowMine, message.charts.length > 0 && styles.rowWide]}>
+    <View style={[styles.row, mine && styles.rowMine, (message.charts.length > 0 || message.drafts.length > 0) && styles.rowWide]}>
       {message.text ? (
         <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleBot]}>
           <Text style={[styles.text, mine && { color: '#fff' }]}>{message.text}</Text>

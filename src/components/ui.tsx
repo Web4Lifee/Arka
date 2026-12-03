@@ -107,7 +107,9 @@ export function Button({
       ) : (
         <>
           {icon ? <Icon name={icon} size={size === 'lg' ? 20 : 18} color={c.fg} /> : null}
-          <Text style={[styles.buttonText, size === 'lg' && styles.buttonTextLg, { color: c.fg }]}>{label}</Text>
+          <Text style={[styles.buttonText, size === 'lg' && styles.buttonTextLg, { color: c.fg }]} numberOfLines={1}>
+            {label}
+          </Text>
         </>
       )}
     </Pressable>
