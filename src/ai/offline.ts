@@ -1,224 +1,415 @@
 import { computeChart, type ChartKind, type ChartSpec } from '@/charts/analyses';
-import { readPeople } from '@/db/queries';
+import { buildSeasonInfo } from '@/data/seasons';
+import { readExpenses, readPeople, readSeasons, readSettings, readTickets } from '@/db/queries';
+import { dateOnReceipt } from '@/expenses/parse';
 import { openIssues } from '@/guard/store';
-import { formatMoney } from '@/lib/format';
+import { capitalize, formatDate, formatMoney, fullName, MONTHS } from '@/lib/format';
+import { seasonStartLabel } from '@/lib/season';
 import { normalize, searchPeople } from '@/lib/search';
+import type { Expense, Person, Ticket } from '@/lib/types';
 
-import { planPayment, planPerson, type Draft } from './drafts';
+import { planChange, planExpense, planPayment, planPerson, type ChangeInput, type Draft } from './drafts';
 import { findPeople, recentPayments, seasonSummary, unpaidPeople } from './facts';
 
 export type Reply = { text: string; drafts: Draft[]; charts?: ChartSpec[] };
 
-type Lang = 'sq' | 'en';
-
-const EN_WORDS =
-  /\b(how|who|what|which|paid|pay|pays|add|show|much|many|recent|latest|unpaid|owe|owes|summary|total|people|register|new|person|hasn|haven|for|from|the|is|are|anything|wrong|check|should|there|any|chart|compare|season|will|we)\b/g;
-const SQ_WORDS = /\b(sa|kush|pagoi|paguar|paguan|shto|regjistro|fundit|kemi|mbledhur|persona|personin|nga|per|pagese|pagesa|tarifa)\b/g;
-
 const STOP = new Set(
   (
-    'per nga te tek i e se si pagoi paguan paguaj pagese pagesa pagesen shto regjistro vjetore tarifa tarifen tarifes shtese euro eur ' +
-    'me ka sa ne dhe pageses ia u qe nje para donacion dhurate sot add a an the for from to paid pay pays payment yearly fee extra ' +
-    'euros record of has with donation please pls paguar kush cili cila eshte jane info how much did does is was what who show tell me about'
+    'a an the for from to of by on in at with and or is are was were be do does did has have had i me my we our us you it this that ' +
+    'please pls can could would should will just now today add record register new person people payment payments pay pays paid gave ' +
+    'yearly annual fee fees extra donation euro euros eur delete remove erase change edit correct update fix set make move last latest ' +
+    'recent receipt no number amount season start first year goal target total much many how who what which when show tell about his her their'
   ).split(' '),
 );
 
-function detectLang(n: string): Lang {
-  const en = n.match(EN_WORDS)?.length ?? 0;
-  const sq = n.match(SQ_WORDS)?.length ?? 0;
-  return en > sq ? 'en' : 'sq';
+const reply = (text: string, extra: Partial<Reply> = {}): Reply => ({ text, drafts: [], ...extra });
+
+function receiptRef(n: string): number | undefined {
+  const m = n.match(/#\s?(\d{1,6})\b|\breceipt\s+(?:no\.?\s*)?(\d{1,6})\b|\bno\.?\s?(\d{1,6})\b/);
+  const value = m ? Number(m[1] ?? m[2] ?? m[3]) : NaN;
+  return Number.isFinite(value) ? value : undefined;
 }
 
-function findAmount(n: string): number | undefined {
-  const m = n.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur|euro|euros)?/);
-  if (!m) return undefined;
-  const value = Number(m[1].replace(',', '.'));
-  return value > 0 && value < 100000 ? value : undefined;
+function amounts(n: string): number[] {
+  const cleaned = n
+    .replace(/#\s?\d+|\breceipt\s+(?:no\.?\s*)?\d+|\bno\.?\s?\d+/g, ' ')
+    .replace(/\b20\d{2}\b/g, ' ')
+    .replace(/(\d),(\d{3})\b/g, '$1$2');
+  return [...cleaned.matchAll(/€?\s?(\d+(?:\.\d{1,2})?)\s*(?:€|eur|euros?)?/g)]
+    .map((m) => Number(m[1]))
+    .filter((v) => v > 0 && v < 1_000_000);
 }
+
+function monthIn(n: string): number | undefined {
+  const i = MONTHS.findIndex((m) => new RegExp(`\\b(${m.toLowerCase()}|${m.toLowerCase().slice(0, 3)})\\b`).test(n));
+  return i >= 0 ? i : undefined;
+}
+
+const yearIn = (n: string) => {
+  const m = n.match(/\b(20\d{2})\b/);
+  return m ? Number(m[1]) : undefined;
+};
 
 function nameWords(n: string) {
   return n
+    .replace(/#\s?\d+/g, ' ')
     .replace(/(\d+(?:[.,]\d{1,2})?)/g, ' ')
     .replace(/[€.,!?;:()"]/g, ' ')
     .split(/\s+/)
-    .filter((w) => w && !STOP.has(w));
+    .filter((w) => w.length > 1 && !STOP.has(w));
 }
 
-const say = (lang: Lang, sq: string, en: string) => (lang === 'en' ? en : sq);
+type Who = { person: Person } | { ask: string } | { none: string } | null;
 
-function summaryReply(lang: Lang): string {
-  const s = seasonSummary();
-  if (s.peopleRegistered === 0) return say(lang, 'Ende nuk ka asnjë person të regjistruar.', 'Nobody is registered yet.');
-  return say(
-    lang,
-    `Sezoni ${s.season}: janë mbledhur ${formatMoney(s.collectedEuros)} nga ${formatMoney(s.goalEuros)} (${s.percentOfGoal}%). ` +
-      `${s.peoplePaidYearlyFee} nga ${s.peopleRegistered} persona e kanë paguar tarifën vjetore. ` +
-      (s.unpaidYearlyFees ? `Mungojnë ende ${s.unpaidYearlyFees} pagesa, gjithsej ${formatMoney(s.outstandingEuros)}.` : 'Asnjë tarifë nuk mungon.'),
-    `Season ${s.season}: ${formatMoney(s.collectedEuros)} collected out of ${formatMoney(s.goalEuros)} (${s.percentOfGoal}%). ` +
-      `${s.peoplePaidYearlyFee} of ${s.peopleRegistered} people paid the yearly fee. ` +
-      (s.unpaidYearlyFees ? `${s.unpaidYearlyFees} fees are still open, ${formatMoney(s.outstandingEuros)} in total.` : 'No fees are missing.'),
-  );
-}
-
-function unpaidReply(lang: Lang): string {
-  const u = unpaidPeople(12);
-  if (u.count === 0) {
-    return say(
-      lang,
-      `Askush nuk ka tarifë të papaguar për sezonin ${u.season}.`,
-      `Nobody has an unpaid yearly fee for ${u.season}.`,
-    );
+function pickPerson(words: string[]): Who {
+  if (!words.length) return null;
+  const people = readPeople();
+  for (let size = Math.min(words.length, 3); size >= 1; size--) {
+    for (let i = 0; i + size <= words.length; i++) {
+      const part = words.slice(i, i + size);
+      const matches = searchPeople(people, part.join(' '), 4);
+      if (!matches.length) continue;
+      if (matches.length > 1 && size < 2) {
+        return { ask: `Which one do you mean: ${matches.map((p) => fullName(p)).join(', ')}?` };
+      }
+      return { person: matches[0] };
+    }
   }
-  const names = u.people.map((p) => p.name).join(', ');
-  const more = u.count > u.people.length ? say(lang, ` dhe ${u.count - u.people.length} të tjerë`, ` and ${u.count - u.people.length} more`) : '';
-  return say(
-    lang,
-    `${u.count} persona s’e kanë paguar tarifën ${u.season} (${formatMoney(u.outstandingEuros)}): ${names}${more}.`,
-    `${u.count} people still owe the ${u.season} fee (${formatMoney(u.outstandingEuros)}): ${names}${more}.`,
-  );
+  return { none: `I couldn’t find anyone called “${words.join(' ')}”.` };
 }
 
-function recentReply(lang: Lang): string {
-  const list = recentPayments(5);
-  if (!list.length) return say(lang, 'Ende nuk ka pagesa.', 'There are no payments yet.');
-  const lines = list.map((p) => `• ${p.name} · ${formatMoney(p.amountEuros)} · ${p.date}`).join('\n');
-  return say(lang, `Pagesat e fundit:\n${lines}`, `Latest payments:\n${lines}`);
+const byDate = (a: Ticket, b: Ticket) => (b.paidAt ?? b.createdAt).localeCompare(a.paidAt ?? a.createdAt);
+
+function draftReply(input: ChangeInput, text: string): Reply {
+  const res = planChange(input);
+  if (!res.ok) return reply(res.error);
+  return { text, drafts: [res.draft] };
 }
 
-function personReply(lang: Lang, query: string): string | undefined {
-  const found = findPeople(query, 4);
-  if (!found.length) return undefined;
-  if (found.length > 1 && !query.includes(' ')) {
-    const names = found.map((x) => x.name).join(', ');
-    return say(lang, `Cilin keni parasysh: ${names}?`, `Which one do you mean: ${names}?`);
+function findTicket(n: string, amount?: number): { ticket: Ticket } | { text: string } {
+  const tickets = readTickets();
+  const ref = receiptRef(n);
+  if (ref !== undefined) {
+    const t = tickets.find((x) => x.number === ref);
+    return t ? { ticket: t } : { text: `There is no receipt #${String(ref).padStart(5, '0')}.` };
   }
-  const p = found[0];
-  const fee = {
-    paid: say(lang, 'e ka paguar tarifën vjetore', 'has paid the yearly fee'),
-    unpaid: say(lang, 'nuk e ka paguar ende tarifën vjetore', 'has not paid the yearly fee yet'),
-    none: say(lang, 'nuk ka tarifë vjetore për këtë sezon', 'has no yearly fee this season'),
-  }[p.yearlyFee];
-  const open = p.openTickets.length
-    ? say(lang, ` Pa paguar: ${p.openTickets.map((t) => `${t.season} ${formatMoney(t.amountEuros)}`).join(', ')}.`, ` Open: ${p.openTickets.map((t) => `${t.season} ${formatMoney(t.amountEuros)}`).join(', ')}.`)
-    : '';
-  return say(lang, `${p.name} ${fee}. Gjithsej ka paguar ${formatMoney(p.totalPaidEuros)}.${open}`, `${p.name} ${fee}. Paid ${formatMoney(p.totalPaidEuros)} in total.${open}`);
-}
-
-function paymentReply(lang: Lang, n: string, amount: number): Reply {
-  const words = nameWords(n);
-  if (!words.length) {
-    return { text: say(lang, 'Për kë është pagesa? Shkruani emrin e personit.', 'Who is the payment for? Write the person’s name.'), drafts: [] };
-  }
-  const matches = searchPeople(readPeople(), words.join(' '), 4);
-  if (!matches.length) {
+  const who = pickPerson(nameWords(n));
+  if (who && 'ask' in who) return { text: who.ask };
+  if (who && 'none' in who) return { text: who.none };
+  if (who) {
+    const own = tickets.filter((t) => t.personId === who.person.id).sort(byDate);
+    const paid = own.filter((t) => t.status === 'paid');
+    const t = amount !== undefined ? own.find((x) => x.amount === amount) : (paid[0] ?? own[0]);
+    if (t) return { ticket: t };
     return {
-      text: say(
-        lang,
-        `Nuk gjeta askënd me emrin “${words.join(' ')}”. Regjistrojeni me “shto personin Emri Babai Mbiemri”.`,
-        `I couldn’t find “${words.join(' ')}”. Register them with “add person First Father Last”.`,
-      ),
-      drafts: [],
+      text: amount !== undefined
+        ? `${fullName(who.person)} has no payment of ${formatMoney(amount)}.`
+        : `${fullName(who.person)} has no payments yet.`,
     };
   }
-  if (matches.length > 1 && words.length < 2) {
-    const names = matches.map((p) => `${p.firstName} ${p.lastName}`).join(', ');
-    return { text: say(lang, `Cilin keni parasysh: ${names}?`, `Which one do you mean: ${names}?`), drafts: [] };
+  if (/\blast\b|\blatest\b/.test(n)) {
+    const t = tickets.filter((x) => x.status === 'paid').sort(byDate)[0];
+    return t ? { ticket: t } : { text: 'There are no payments yet.' };
   }
+  return { text: 'Which payment? For example “delete the last payment”, “delete receipt #00045” or “delete Drita Gashi’s payment”.' };
+}
 
-  const person = matches[0];
-  const extra = /\b(shtese|extra|donacion|donation|dhurate)\b/.test(n);
+function deleteReply(n: string): Reply {
+  const aboutPayment = /\b(payment|payments|receipt)\b|#\s?\d/.test(n) || /\blast\b|\blatest\b/.test(n) || amounts(n).length > 0;
+  if (aboutPayment) {
+    const found = findTicket(n, amounts(n)[0]);
+    if ('text' in found) return reply(found.text);
+    return draftReply({ action: 'deletePayment', paymentId: found.ticket.id }, 'Check the payment and tap Delete to remove it.');
+  }
+  const who = pickPerson(nameWords(n));
+  if (!who) return reply('Who should I delete? Write the person’s name, or say which payment.');
+  if ('ask' in who) return reply(who.ask);
+  if ('none' in who) return reply(who.none);
+  return draftReply({ action: 'deletePerson', personId: who.person.id }, 'Check the card and tap Delete to remove this person.');
+}
+
+function editReply(n: string): Reply {
+  const list = amounts(n);
+  if (!list.length) return reply('What should the new amount be? For example “change Drita Gashi’s payment to 40”.');
+  const to = list[list.length - 1];
+  const found = findTicket(n, list.length > 1 ? list[0] : undefined);
+  if ('text' in found) return reply(found.text);
+  return draftReply({ action: 'editPayment', paymentId: found.ticket.id, amount: to }, 'Check the change and tap Change to save it.');
+}
+
+function seasonReply(n: string): Reply | undefined {
+  const info = buildSeasonInfo(readSeasons(), readSettings());
+  const month = monthIn(n);
+  const year = yearIn(n);
+  const asking = /\b(when|what)\b/.test(n);
+
+  if (/\bfirst season\b/.test(n) && year !== undefined && !asking) {
+    return draftReply({ action: 'setFirstSeasonYear', year }, 'Check the card and confirm to change the first season.');
+  }
+  if (month !== undefined && !asking && /\b(start|starts|begin|begins|move|change|set)\b/.test(n)) {
+    return draftReply({ action: 'setSeasonMonth', month: month + 1 }, 'Check the new start date and confirm.');
+  }
+  if (asking) {
+    const now = info.current ? `Season ${info.label(info.current.year)} is running. ` : 'No season has started yet. ';
+    return reply(`${now}The next one, ${info.label(info.nextYear)}, starts on ${seasonStartLabel(info.nextYear, info.nextDate.getMonth())}.`);
+  }
+  if (/\b(start|begin|open)\b/.test(n)) {
+    return draftReply({ action: 'startSeason' }, 'Starting a season creates the yearly receipts for everyone. Confirm on the card.');
+  }
+  return undefined;
+}
+
+function settingReply(n: string): Reply | undefined {
+  const value = amounts(n).pop();
+  if (value === undefined || /\b(paid|pay|pays|gave)\b/.test(n)) return undefined;
+  if (/\b(fee|fees)\b/.test(n) && (/\b(set|change|make|update|raise|lower)\b/.test(n) || /\bfee (is|to|of)\b/.test(n))) {
+    return draftReply({ action: 'setYearlyFee', amount: value }, 'Check the new yearly fee and confirm.');
+  }
+  if (/\b(goal|target)\b/.test(n)) {
+    return draftReply({ action: 'setGoal', amount: value }, 'Check the new season goal and confirm.');
+  }
+  return undefined;
+}
+
+function paymentReply(n: string, amount: number): Reply {
+  const who = pickPerson(nameWords(n));
+  if (!who) return reply('Who is the payment for? Write the person’s name.');
+  if ('ask' in who) return reply(who.ask);
+  if ('none' in who) return reply(`${who.none} Register them with “add person First Father Last”.`);
+
+  const person = who.person;
+  const extra = /\b(extra|donation|gift|bonus)\b/.test(n);
   let res = planPayment({ personId: person.id, amount, type: extra ? 'extra' : 'yearly' });
   let switched = false;
   if (!res.ok && !extra) {
     res = planPayment({ personId: person.id, amount, type: 'extra' });
     switched = res.ok;
   }
-  if (!res.ok) return { text: res.error, drafts: [] };
-
-  const name = `${person.firstName} ${person.lastName}`;
-  const note = switched
-    ? say(lang, ` ${name} e ka paguar tarifën vjetore, ndaj e përgatita si pagesë shtesë.`, ` ${name} already paid the yearly fee, so I set it up as an extra payment.`)
-    : '';
-  return {
-    text: say(lang, `E përgatita pagesën. Kontrollojeni dhe shtypni “Konfirmo”.${note}`, `Payment ready. Check it and tap “Confirm”.${note}`),
-    drafts: [res.draft],
-  };
+  if (!res.ok) return reply(res.error);
+  const note = switched ? ` ${fullName(person)} already paid the yearly fee, so I set it up as an extra payment.` : '';
+  return { text: `Payment ready. Check it and tap Confirm.${note}`, drafts: [res.draft] };
 }
 
-function personDraftReply(lang: Lang, n: string): Reply {
-  const words = nameWords(n.replace(/\b(personin|person|ri|new|register|regjistro|shto)\b/g, ' '));
-  if (words.length < 3) {
-    return {
-      text: say(lang, 'Më duhen tre emra: emri, emri i babait dhe mbiemri.', "I need three names: first name, father's name and last name."),
-      drafts: [],
-    };
-  }
+function personDraftReply(n: string): Reply {
+  const words = nameWords(n.replace(/\b(add|register|new|person)\b/g, ' '));
+  if (words.length < 3) return reply("I need three names: first name, father's name and last name.");
   const [firstName, fatherName, ...rest] = words;
   const res = planPerson({ firstName, fatherName, lastName: rest.join(' ') });
-  if (!res.ok) return { text: res.error, drafts: [] };
-  return { text: say(lang, 'Kontrollojeni personin dhe shtypni “Konfirmo”.', 'Check the details and tap “Confirm”.'), drafts: [res.draft] };
+  if (!res.ok) return reply(res.error);
+  return { text: 'Check the details and tap Confirm.', drafts: [res.draft] };
+}
+
+const EXPENSE_WORDS = /\b(expense|expenses|spent|spend|spending|bought|buy|purchased?|bill|invoice|costs?)\b/;
+const SPEND_STOP = new Set(
+  'expense expenses spent spend spending bought buy purchase purchased bill invoice cost costs we us our fund money went go'.split(' '),
+);
+
+function expenseWords(n: string) {
+  return nameWords(n).filter((w) => !SPEND_STOP.has(w));
+}
+
+function findExpense(n: string, amount?: number): { expense: Expense } | { text: string } {
+  const all = readExpenses();
+  if (!all.length) return { text: 'There are no expenses yet.' };
+  const words = expenseWords(n);
+  const pool = amount !== undefined ? all.filter((e) => e.amount === amount) : all;
+  const hits = words.length
+    ? pool.filter((e) => {
+        const text = normalize(`${e.vendor} ${e.category} ${e.note ?? ''}`);
+        return words.every((w) => text.includes(w));
+      })
+    : pool;
+  if (hits[0]) return { expense: hits[0] };
+  const what = [words.join(' '), amount !== undefined ? formatMoney(amount) : ''].filter(Boolean).join(' of ');
+  return { text: `I couldn’t find an expense${what ? ` matching “${what}”` : ''}.` };
+}
+
+function deleteExpenseReply(n: string): Reply {
+  const found = findExpense(n, amounts(n)[0]);
+  if ('text' in found) return reply(found.text);
+  return draftReply({ action: 'deleteExpense', expenseId: found.expense.id }, 'Check the expense and tap Delete to remove it.');
+}
+
+function editExpenseReply(n: string): Reply {
+  const list = amounts(n);
+  if (!list.length) return reply('What should the new amount be? For example “change the last expense to 80”.');
+  const found = findExpense(n, list.length > 1 ? list[0] : undefined);
+  if ('text' in found) return reply(found.text);
+  return draftReply({ action: 'editExpense', expenseId: found.expense.id, amount: list[list.length - 1] }, 'Check the change and tap Change to save it.');
+}
+
+function phrase(n: string, re: RegExp): string {
+  const m = n.match(re);
+  if (!m) return '';
+  return m[1]
+    .split(/\s+/)
+    .filter((w) => w && !/^\d/.test(w))
+    .join(' ')
+    .trim();
+}
+
+function dayIn(n: string): string | undefined {
+  const d = new Date();
+  const at = (offset: number) => {
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - offset, 12);
+    return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  };
+  if (/\byesterday\b/.test(n)) return at(1);
+  const ago = n.match(/\b(\d{1,2}) days? ago\b/);
+  if (ago) return at(Number(ago[1]));
+  const printed = dateOnReceipt([n]);
+  return printed ? at(Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime() - printed.getTime()) / 86_400_000)) : undefined;
+}
+
+function expenseReply(n: string, amount: number): Reply {
+  const stop = '(?=\\s+(?:for|on|at|from|to|yesterday|today|\\d)|\\s*$)';
+  const vendor = phrase(n, new RegExp(`\\b(?:paid|to|at|from)\\s+(?:the\\s+|a\\s+)?([a-z][a-z ]{1,30}?)${stop}`));
+  const item = phrase(n, new RegExp(`\\b(?:bought|for|on)\\s+(?:the\\s+|a\\s+|some\\s+)?([a-z][a-z ]{1,40}?)${stop}`));
+  const cats = readSettings().expenseCategories;
+  const named = cats.find((c) => n.includes(normalize(c)));
+  const res = planExpense({
+    amount,
+    category: named ?? n,
+    vendor: vendor && !/^(the|a|it|them|him|her)$/.test(vendor) ? capitalize(vendor) : '',
+    note: item ? item.charAt(0).toUpperCase() + item.slice(1) : undefined,
+    date: dayIn(n),
+  });
+  if (!res.ok) return reply(res.error);
+  return { text: 'Expense ready. Check the category and tap Confirm.', drafts: [res.draft] };
+}
+
+function spendingReply(n: string): Reply {
+  const s = seasonSummary();
+  const info = buildSeasonInfo(readSeasons(), readSettings());
+  const cats = readSettings().expenseCategories;
+  const cat = cats.find((c) => {
+    const flat = normalize(c);
+    const word = flat.split(/[^a-z]+/)[0];
+    return n.includes(flat) || (word.length > 3 && n.includes(word));
+  });
+  if (cat) {
+    const list = readExpenses().filter((e) => e.season === info.active && e.category === cat);
+    const total = list.reduce((a, e) => a + e.amount, 0);
+    if (!list.length) return reply(`Nothing was spent on ${cat} in ${s.season} yet.`);
+    const lines = list.slice(0, 5).map((e) => `• ${e.vendor || e.category} · ${formatMoney(e.amount)} · ${formatDate(e.spentAt)}`);
+    return reply(`${formatMoney(total)} went to ${cat} in ${s.season} (${list.length} ${list.length === 1 ? 'expense' : 'expenses'}):\n${lines.join('\n')}`);
+  }
+  if (s.spentEuros === 0) return reply(`Nothing spent in ${s.season} yet. ${formatMoney(s.leftInFundEuros)} is in the fund.`, { charts: [{ kind: 'fund' }] });
+  return reply(`${formatMoney(s.spentEuros)} spent in ${s.season}, ${formatMoney(s.leftInFundEuros)} left in the fund.`, { charts: [{ kind: 'spending' }] });
+}
+
+function fundText(): string {
+  const s = seasonSummary();
+  const carried =
+    s.carriedOverEuros > 0
+      ? `${formatMoney(s.carriedOverEuros)} carried over + `
+      : s.carriedOverEuros < 0
+        ? `${formatMoney(-s.carriedOverEuros)} short from earlier seasons + `
+        : '';
+  return `${formatMoney(s.leftInFundEuros)} is in the fund: ${carried}${formatMoney(s.collectedEuros)} collected − ${formatMoney(s.spentEuros)} spent in ${s.season}.`;
 }
 
 function chartIntent(n: string): ChartKind | undefined {
-  if (/\b(muaj|muajve|mujore?|month|months|monthly)\b/.test(n)) return 'monthly';
-  if (/krahas|compare|\bvs\b|sezonin e kaluar|vitin e kaluar|last season|last year/.test(n)) return 'compare';
-  if (/ritm|parashik|mbulojme|mbulohet|\bpace\b|forecast|reach the goal|on track|will we/.test(n)) return 'pace';
-  if (/me shume|me se shumti|kryeson|\btop\b|\bmost\b|biggest|largest/.test(n)) return 'top';
-  if (/\b(shtesat|pagesat shtese|extras|extra payments|donacion|donacionet|arsyet?)\b/.test(n)) return 'extras';
-  if (/grafik|chart|graph|diagram/.test(n)) return 'season';
+  if (/\bcash ?flow\b|money in and out|in and out\b/.test(n)) return 'cashflow';
+  if (/\b(month|months|monthly)\b/.test(n)) return 'monthly';
+  if (/\b(compare|comparison|vs|versus)\b|last season|last year/.test(n)) return 'compare';
+  if (/\b(pace|forecast|on track)\b|reach the goal|will we/.test(n)) return 'pace';
+  if (/\b(top|most|biggest|largest)\b/.test(n)) return 'top';
+  if (/\b(extras|donations|reasons?)\b|extra payments/.test(n)) return 'extras';
+  if (/\b(chart|graph|diagram|plot)\b/.test(n)) return 'season';
   return undefined;
 }
 
-function chartReply(lang: Lang, kind: ChartKind): Reply {
-  const data = computeChart({ kind });
-  return { text: say(lang, data.insight ?? data.title, 'Here is the chart.'), drafts: [], charts: [{ kind }] };
-}
-
-function helpText(lang: Lang) {
-  return say(
-    lang,
-    'Mund të më pyesni p.sh.:\n• Sa kemi mbledhur këtë sezon?\n• Kush s’ka paguar ende?\n• Grafik sipas muajve\n• Krahaso me sezonin e kaluar\n• Arben Krasniqi pagoi 35 €\n• Shto personin Emri Babai Mbiemri',
-    'Try for example:\n• How much have we collected?\n• Who hasn’t paid yet?\n• Monthly chart\n• Compare with last season\n• Arben Krasniqi paid 35 €\n• Add person First Father Last',
+function summaryText(): string {
+  const s = seasonSummary();
+  if (s.peopleRegistered === 0) return 'Nobody is registered yet.';
+  return (
+    `Season ${s.season}: ${formatMoney(s.collectedEuros)} collected out of ${formatMoney(s.goalEuros)} (${s.percentOfGoal}%). ` +
+    `${s.peoplePaidYearlyFee} of ${s.peopleRegistered} people paid the yearly fee. ` +
+    (s.unpaidYearlyFees ? `${s.unpaidYearlyFees} fees are still open, ${formatMoney(s.outstandingEuros)} in total.` : 'No fees are missing.')
   );
 }
 
-export function offlineReply(message: string): Reply {
-  const n = normalize(message.replace(/[’‘`´]/g, "'")).replace(/'/g, ' ');
-  const lang = detectLang(n);
-  const amount = findAmount(n);
-  const reply = (text: string): Reply => ({ text, drafts: [] });
+function unpaidText(): string {
+  const u = unpaidPeople(12);
+  if (u.count === 0) return `Nobody has an unpaid yearly fee for ${u.season}.`;
+  const more = u.count > u.people.length ? ` and ${u.count - u.people.length} more` : '';
+  return `${u.count} people still owe the ${u.season} fee (${formatMoney(u.outstandingEuros)}): ${u.people.map((p) => p.name).join(', ')}${more}.`;
+}
 
-  if (amount !== undefined && /\b(pagoi|paguan|paguaj|pagese|pagesa|shto|regjistro|dha|paid|pay|pays|add|record|payment|gave)\b/.test(n)) {
-    return paymentReply(lang, n, amount);
+function recentText(): string {
+  const list = recentPayments(5);
+  if (!list.length) return 'There are no payments yet.';
+  return `Latest payments:\n${list.map((p) => `• ${p.name} · ${formatMoney(p.amountEuros)} · ${p.date} · ${p.receipt}`).join('\n')}`;
+}
+
+function personText(words: string[]): string | undefined {
+  const found = findPeople(words.join(' '), 4);
+  if (!found.length) return undefined;
+  if (found.length > 1 && words.length < 2) return `Which one do you mean: ${found.map((x) => x.name).join(', ')}?`;
+  const p = found[0];
+  const fee = { paid: 'has paid the yearly fee', unpaid: 'has not paid the yearly fee yet', none: 'has no yearly fee this season' }[p.yearlyFee];
+  const open = p.openTickets.length ? ` Open: ${p.openTickets.map((t) => `${t.season} ${formatMoney(t.amountEuros)}`).join(', ')}.` : '';
+  return `${p.name} ${fee}. Paid ${formatMoney(p.totalPaidEuros)} in total.${open}`;
+}
+
+const HELP =
+  'Try for example:\n• How much have we collected?\n• Who hasn’t paid yet?\n• Arben Krasniqi paid 35\n• We paid the gardener 70 for mowing\n• How much is left in the fund?\n' +
+  '• Where did the money go?\n• Delete the last expense\n• Make the season report\n• Add person First Father Last\n• Delete the last payment\n' +
+  '• Change Drita Gashi’s payment to 40\n• Start the next season\n• The season starts in November\n• Set the yearly fee to 40';
+
+export function offlineReply(message: string): Reply {
+  const n = normalize(message.replace(/[’‘`´']/g, ' '));
+  const amount = amounts(n)[0];
+
+  const aboutExpense = /\b(expense|expenses|spending|bill|invoice|purchase)\b/.test(n);
+  if (/\b(delete|remove|erase)\b/.test(n)) return aboutExpense ? deleteExpenseReply(n) : deleteReply(n);
+  if (/\b(change|edit|correct|fix|update)\b/.test(n) && aboutExpense) return editExpenseReply(n);
+  if (/\b(change|edit|correct|fix|update)\b/.test(n) && /\b(payment|receipt)\b|#\s?\d/.test(n)) return editReply(n);
+
+  if (/\breport\b/.test(n)) {
+    return draftReply({ action: 'seasonReport', year: yearIn(n) }, 'Open the report to check the summary and share it as a PDF.');
   }
-  if (/\b(shto|regjistro) (nje )?person|person (te |i )?ri|add (a )?(new )?person|new person|register\b/.test(n)) {
-    return personDraftReply(lang, n);
+  const spending = EXPENSE_WORDS.test(n) || /\b(we|i) (paid|gave)\b/.test(n) || /^paid (the|a|an|for)\b/.test(n);
+  if (amount !== undefined && spending && !/\bhow much\b/.test(n)) return expenseReply(n, amount);
+
+  const setting = settingReply(n);
+  if (setting) return setting;
+  if (/\bseason\b/.test(n)) {
+    const season = seasonReply(n);
+    if (season) return season;
   }
-  if (/gabim|kontroll|problem|kujdes|cfare duhet|\bcheck\b|issues?\b|wrong|mistake|anything off|what should i do/.test(n)) {
+
+  if (amount !== undefined && /\b(paid|pay|pays|add|record|payment|gave)\b/.test(n)) return paymentReply(n, amount);
+  if (/\b(add|register|new) (a )?(new )?person\b|\bregister\b/.test(n)) return personDraftReply(n);
+
+  if (/\b(check|issues?|wrong|mistakes?|problems?)\b|anything off|what should i do/.test(n)) {
     const issues = openIssues();
-    if (!issues.length) return reply(say(lang, 'Kujdestari nuk gjeti asgjë për t’u kontrolluar.', 'The guardian found nothing to check.'));
-    const lines = issues.slice(0, 5).map((i) => `• ${say(lang, i.title, i.brief)}`).join('\n');
-    return reply(say(lang, `Kujdestari gjeti ${issues.length}:\n${lines}`, `The guardian found ${issues.length}:\n${lines}`));
+    if (!issues.length) return reply('The guardian found nothing to check.');
+    return reply(`The guardian found ${issues.length}:\n${issues.slice(0, 5).map((i) => `• ${i.title}`).join('\n')}`);
   }
+
+  if (/\b(fund|balance)\b|how much (is|do we have) left|money left|left in the/.test(n)) {
+    return reply(fundText(), { charts: [{ kind: 'fund' }] });
+  }
+  if (/where (did|does) (the|our) money go|\b(spent|spend|spending|expenses|costs)\b/.test(n)) return spendingReply(n);
+
   const chart = chartIntent(n);
-  if (chart) return chartReply(lang, chart);
-  if (/\b(s ?ka|nuk ka|nuk kane|s ?kane) paguar|pa paguar|papaguar|borxh|unpaid|not paid|hasn t paid|haven t paid|still owe|who owes/.test(n)) {
-    const owe = unpaidPeople();
-    return { ...reply(unpaidReply(lang)), charts: owe.count > 0 ? [{ kind: 'unpaid' }] : undefined };
+  if (chart) {
+    const data = computeChart({ kind: chart });
+    return reply(data.insight ?? data.title, { charts: [{ kind: chart }] });
   }
-  if (/fundit|recent|latest|last payments/.test(n)) return reply(recentReply(lang));
-  if (/sa persona|sa veta|how many people/.test(n)) {
-    const s = seasonSummary();
-    return reply(say(lang, `Janë ${s.peopleRegistered} persona të regjistruar.`, `${s.peopleRegistered} people are registered.`));
+
+  if (/\b(unpaid|owe|owes|owing|debt|debts)\b|not paid|hasn t paid|haven t paid|hasnt paid/.test(n)) {
+    return reply(unpaidText(), { charts: unpaidPeople().count > 0 ? [{ kind: 'unpaid' }] : undefined });
   }
+  if (/\b(recent|latest)\b|last payments/.test(n)) return reply(recentText());
+  if (/how many people/.test(n)) return reply(`${seasonSummary().peopleRegistered} people are registered.`);
 
   const words = nameWords(n);
-  if (words.length) {
-    const about = personReply(lang, words.join(' '));
-    if (about) return reply(about);
-  }
-  if (/mbledh|gjithsej|total|collected|how much|summary|gjendja|statistik|sa para|sa kemi|sezon|season/.test(n)) {
-    return { ...reply(summaryReply(lang)), charts: [{ kind: 'season' }] };
-  }
-  return reply(helpText(lang));
+  const about = words.length ? personText(words) : undefined;
+  if (about) return reply(about);
+
+  if (/\b(collected|total|summary|status|season)\b|how much/.test(n)) return reply(summaryText(), { charts: [{ kind: 'season' }] });
+  return reply(HELP);
 }

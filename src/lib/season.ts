@@ -25,6 +25,14 @@ export function activeSeasonYear(seasons: SeasonRecord[], settings: Settings): n
   return currentSeason(seasons)?.year ?? settings.seasonStartYear;
 }
 
+export function seasonOfDate(date: Date, seasons: SeasonRecord[], settings: Settings): number {
+  let found: SeasonRecord | undefined;
+  for (const s of seasons) {
+    if (seasonStart(s.year, s.month) <= date && (!found || s.year > found.year)) found = s;
+  }
+  return found?.year ?? activeSeasonYear(seasons, settings);
+}
+
 export function seasonShort(season: number, startMonth: number): string {
   if (startMonth === 0) return String(season);
   return `${season}/${String((season + 1) % 100).padStart(2, '0')}`;
@@ -37,5 +45,5 @@ export function seasonRange(season: number, startMonth: number, nextStartMonth =
 }
 
 export function seasonStartLabel(season: number, startMonth: number): string {
-  return `1 ${MONTHS[startMonth]} ${season}`;
+  return `${MONTHS[startMonth]} 1, ${season}`;
 }

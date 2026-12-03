@@ -20,7 +20,7 @@ export function ScreenHeader({ title, subtitle, mode = 'back', right, onBack }: 
 
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + space.sm }]}>
-      <IconButton icon={mode === 'close' ? 'close' : 'back'} label="Kthehu" onPress={handleBack} />
+      <IconButton icon={mode === 'close' ? 'close' : 'back'} label="Back" onPress={handleBack} />
       <View style={styles.titles}>
         <AppText variant="heading" numberOfLines={1} style={{ textAlign: 'center' }}>
           {title}

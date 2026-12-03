@@ -76,5 +76,5 @@ export function knownSeasons(tickets: Ticket[], active: number): number[] {
 }
 
 export function ticketTitle(t: Ticket, seasonLabel: string): string {
-  return t.kind === 'annual' ? `Tarifa vjetore ${seasonLabel}` : 'Pagesë shtesë';
+  return t.kind === 'annual' ? `Yearly fee ${seasonLabel}` : 'Extra payment';
 }

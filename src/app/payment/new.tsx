@@ -68,24 +68,24 @@ export default function NewPaymentScreen() {
         kind: 'settle',
         ticket: t,
         due: t.due ?? t.amount,
-        title: `Tarifa vjetore ${info.label(t.season)}`,
-        sub: `Fletëpagesë e hapur ${receiptNumber(t.number)} · ${formatMoney(t.due ?? t.amount)}`,
+        title: `Yearly fee ${info.label(t.season)}`,
+        sub: `Open receipt ${receiptNumber(t.number)} · ${formatMoney(t.due ?? t.amount)}`,
       }));
     if (!annual.some((t) => t.season === season)) {
       list.push({
         key: 'new-annual',
         kind: 'newAnnual',
         due: fee,
-        title: `Tarifa vjetore ${info.label(season)}`,
-        sub: info.current ? `Paguaj tarifën e këtij sezoni · ${formatMoney(fee)}` : `Pagesë paraprake për sezonin e ardhshëm · ${formatMoney(fee)}`,
+        title: `Yearly fee ${info.label(season)}`,
+        sub: info.current ? `Pay this season’s fee · ${formatMoney(fee)}` : `Advance payment for the upcoming season · ${formatMoney(fee)}`,
       });
     }
-    list.push({ key: 'extra', kind: 'extra', title: 'Pagesë shtesë', sub: 'Jashtë tarifës vjetore' });
+    list.push({ key: 'extra', kind: 'extra', title: 'Extra payment', sub: 'On top of the yearly fee' });
     return list;
   })();
 
   const option = options.find((o) => o.key === optionKey) ?? options[0];
-  const amountValue = amountText ?? (option?.due !== undefined ? String(option.due).replace('.', ',') : '');
+  const amountValue = amountText ?? (option?.due !== undefined ? String(option.due) : '');
   const selectedReasons = reasons ?? (option?.kind === 'extra' ? [] : settings.reasons.slice(0, 1));
   const amount = parseAmount(amountValue);
   const amountValid = Number.isFinite(amount) && amount > 0;
@@ -133,16 +133,16 @@ export default function NewPaymentScreen() {
     const [first = '', ...rest] = debounced.trim().split(/\s+/);
     return (
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScreenHeader title="Pagesë e re" subtitle="Hapi 1 nga 2 · Zgjidhni personin" mode="close" />
+        <ScreenHeader title="New payment" subtitle="Step 1 of 2 · Choose the person" mode="close" />
         {registering ? (
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]} keyboardShouldPersistTaps="handled">
             <Card>
               <AppText variant="heading" style={{ marginBottom: space.lg }}>
-                Regjistro person të ri
+                Register a new person
               </AppText>
               <PersonForm
                 initial={{ firstName: first, lastName: rest.join(' ') }}
-                submitLabel="Regjistro dhe vazhdo"
+                submitLabel="Register and continue"
                 onCancel={() => setRegistering(false)}
                 onSubmit={(input) =>
                   attempt(() => {
@@ -159,10 +159,10 @@ export default function NewPaymentScreen() {
           <View style={{ flex: 1, gap: space.md }}>
             <View style={{ paddingHorizontal: space.xl, gap: space.md }}>
               <SearchBar value={query} onChangeText={setQuery} autoFocus={people.length > 0} pending={pending} />
-              <Button label="Regjistro person të ri" icon="personAdd" variant="secondary" onPress={() => setRegistering(true)} />
+              <Button label="Register a new person" icon="personAdd" variant="secondary" onPress={() => setRegistering(true)} />
             </View>
             <AppText variant="label" style={{ paddingHorizontal: space.xl + 4 }}>
-              {debounced.trim() ? (pending ? 'Duke kërkuar…' : `Sugjerime · ${results.length}`) : 'Të gjithë personat'}
+              {debounced.trim() ? (pending ? 'Searching…' : `Matches · ${results.length}`) : 'Everyone'}
             </AppText>
             <ScrollView
               contentContainerStyle={{ paddingHorizontal: space.md + 2, paddingBottom: insets.bottom + space.xxl }}
@@ -174,9 +174,9 @@ export default function NewPaymentScreen() {
               {!pending && results.length === 0 ? (
                 <EmptyState
                   icon={people.length ? 'search' : 'people'}
-                  title={people.length ? 'Nuk u gjet askush' : "Ende s'ka persona"}
-                  message={people.length ? 'Regjistroni personin si të ri.' : 'Regjistroni personin e parë për të vazhduar.'}
-                  action={<Button label="Regjistro person të ri" icon="personAdd" onPress={() => setRegistering(true)} />}
+                  title={people.length ? 'Nobody found' : 'No people yet'}
+                  message={people.length ? 'Register them as a new person.' : 'Register the first person to continue.'}
+                  action={<Button label="Register a new person" icon="personAdd" onPress={() => setRegistering(true)} />}
                 />
               ) : null}
             </ScrollView>
@@ -188,7 +188,7 @@ export default function NewPaymentScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScreenHeader title="Pagesë e re" subtitle="Hapi 2 nga 2 · Detajet e pagesës" mode="close" />
+      <ScreenHeader title="New payment" subtitle="Step 2 of 2 · Payment details" mode="close" />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: space.xxl }]} keyboardShouldPersistTaps="handled">
         <Card style={styles.payer}>
           <Avatar person={person} size={48} />
@@ -196,15 +196,15 @@ export default function NewPaymentScreen() {
             <AppText variant="heading" numberOfLines={1}>
               {fullName(person)}
             </AppText>
-            <AppText variant="caption">Babai: {person.fatherName}</AppText>
+            <AppText variant="caption">Father: {person.fatherName}</AppText>
           </View>
           <Pressable hitSlop={8} onPress={() => setPersonId(undefined)} style={styles.changeBtn}>
-            <Text style={styles.changeText}>Ndrysho</Text>
+            <Text style={styles.changeText}>Change</Text>
           </Pressable>
         </Card>
 
         <View style={{ gap: space.sm }}>
-          <AppText variant="label">Për çfarë paguan</AppText>
+          <AppText variant="label">What is it for</AppText>
           {options.map((o) => {
             const selected = o.key === option?.key;
             return (
@@ -230,7 +230,7 @@ export default function NewPaymentScreen() {
         </View>
 
         <Card style={{ gap: space.md }}>
-          <AppText variant="label">Shuma</AppText>
+          <AppText variant="label">Amount</AppText>
           <View style={styles.amountWrap}>
             <TextInput
               value={amountValue}
@@ -250,27 +250,27 @@ export default function NewPaymentScreen() {
           </View>
           {!amountValid && amountValue !== '' ? (
             <AppText variant="caption" color={colors.danger}>
-              Shkruani një shumë të vlefshme
+              Enter a valid amount
             </AppText>
           ) : option?.due && amountValid && amount > option.due ? (
             <View style={styles.hint}>
               <Icon name="add" size={15} color={colors.success} />
               <AppText variant="caption" color={colors.success}>
-                Tarifa {formatMoney(option.due)} + {formatMoney(amount - option.due)} shtesë
+                Fee {formatMoney(option.due)} + {formatMoney(amount - option.due)} extra
               </AppText>
             </View>
           ) : option?.due && amountValid && amount < option.due ? (
             <View style={styles.hint}>
               <Icon name="alert" size={15} color={colors.warning} />
               <AppText variant="caption" color={colors.warning}>
-                Më pak se tarifa vjetore ({formatMoney(option.due)})
+                Less than the yearly fee ({formatMoney(option.due)})
               </AppText>
             </View>
           ) : null}
         </Card>
 
         <View style={{ gap: space.sm }}>
-          <AppText variant="label">Arsyet e pagesës</AppText>
+          <AppText variant="label">Payment reasons</AppText>
           {settings.reasons.length ? (
             <View style={styles.presets}>
               {settings.reasons.map((r) => (
@@ -278,21 +278,21 @@ export default function NewPaymentScreen() {
               ))}
             </View>
           ) : (
-            <AppText variant="caption">Shtoni arsye pagese te Cilësimet.</AppText>
+            <AppText variant="caption">Add payment reasons in Settings.</AppText>
           )}
           {!reasonsValid ? (
             <AppText variant="caption" color={colors.danger}>
-              Zgjidhni të paktën një arsye
+              Pick at least one reason
             </AppText>
           ) : null}
         </View>
 
-        <Field label="Shënim (opsional)" value={note} onChangeText={setNote} placeholder="p.sh. pagoi për dy vite" multiline style={{ minHeight: 70, paddingTop: 14, textAlignVertical: 'top' }} />
+        <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="e.g. paid for two years" multiline style={{ minHeight: 70, paddingTop: 14, textAlignVertical: 'top' }} />
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
         <Button
-          label={amountValid ? `Ruaj pagesën · ${formatMoney(amount)}` : 'Ruaj pagesën'}
+          label={amountValid ? `Save payment · ${formatMoney(amount)}` : 'Save payment'}
           icon="check"
           size="lg"
           disabled={!canSave}

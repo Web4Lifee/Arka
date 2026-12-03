@@ -1,10 +1,11 @@
+import { dropAllPhotos, dropPhoto } from '@/expenses/photos';
 import { capitalize } from '@/lib/format';
-import { activeSeasonYear, currentSeason, nextSeasonDate, nextSeasonYear } from '@/lib/season';
-import type { Person, PersonInput, Settings, Ticket } from '@/lib/types';
+import { activeSeasonYear, currentSeason, nextSeasonDate, nextSeasonYear, seasonOfDate } from '@/lib/season';
+import type { Expense, ExpenseInput, Person, PersonInput, Settings, Ticket } from '@/lib/types';
 
 import { db } from './client';
 import { changed } from './live';
-import { isSkipped, readPerson, readSeasons, readSettings, readTicket, toCents } from './queries';
+import { isSkipped, readExpense, readPerson, readSeasons, readSettings, readTicket, toCents } from './queries';
 
 export class DataError extends Error {}
 
@@ -107,8 +108,8 @@ export function deletePerson(id: string) {
 }
 
 export function createPayment(input: NewPayment): Ticket {
-  if (!readPerson(input.personId)) throw new DataError('Personi nuk ekziston më.');
-  if (!(input.amount > 0)) throw new DataError('Shuma duhet të jetë më e madhe se 0.');
+  if (!readPerson(input.personId)) throw new DataError('This person no longer exists.');
+  if (!(input.amount > 0)) throw new DataError('The amount must be more than 0.');
 
   const paidAt = now();
   const note = input.note?.trim() || undefined;
@@ -116,7 +117,7 @@ export function createPayment(input: NewPayment): Ticket {
 
   if (input.settleTicketId) {
     const open = readTicket(input.settleTicketId);
-    if (!open || open.status === 'paid') throw new DataError('Kjo fletëpagesë është paguar tashmë.');
+    if (!open || open.status === 'paid') throw new DataError('This receipt is already paid.');
     db.runSync(
       "UPDATE tickets SET status = 'paid', amount_cents = ?, reasons = ?, note = ?, paid_at = ? WHERE id = ?",
       toCents(input.amount),
@@ -130,7 +131,7 @@ export function createPayment(input: NewPayment): Ticket {
     const settings = readSettings();
     const season = activeSeasonYear(readSeasons(), settings);
     if (input.asAnnual && hasAnnual(input.personId, season)) {
-      throw new DataError('Ky person e ka tashmë tarifën vjetore për këtë sezon.');
+      throw new DataError('This person already has the yearly fee for this season.');
     }
     ticket = insertTicket({
       id: newId(),
@@ -163,7 +164,7 @@ export function markPaid(ticketId: string, amount?: number) {
 }
 
 export function updateTicketAmount(ticketId: string, amount: number) {
-  if (!(amount > 0)) throw new DataError('Shuma duhet të jetë më e madhe se 0.');
+  if (!(amount > 0)) throw new DataError('The amount must be more than 0.');
   db.runSync('UPDATE tickets SET amount_cents = ? WHERE id = ?', toCents(amount), ticketId);
   changed();
 }
@@ -241,6 +242,93 @@ export function startDueSeasons(): number {
   return started;
 }
 
+const DAY = 86_400_000;
+
+function cleanExpense(input: ExpenseInput) {
+  const amount = Math.round(input.amount * 100) / 100;
+  if (!(amount > 0)) throw new DataError('The amount must be more than 0.');
+  const category = input.category.trim();
+  if (!category) throw new DataError('Pick a category.');
+  const at = new Date(input.spentAt);
+  if (Number.isNaN(at.getTime())) throw new DataError('The date isn’t valid.');
+  if (at.getTime() > Date.now() + DAY) throw new DataError('The date is in the future.');
+  return {
+    amount,
+    category,
+    vendor: input.vendor.trim(),
+    note: input.note?.trim() || undefined,
+    spentAt: at.toISOString(),
+    season: seasonOfDate(at, readSeasons(), readSettings()),
+  };
+}
+
+export function addExpense(input: ExpenseInput): Expense {
+  const e = cleanExpense(input);
+  const expense: Expense = { id: newId(), ...e, photo: input.photo, source: input.source ?? 'manual', createdAt: now() };
+  db.runSync(
+    `INSERT INTO expenses (id, season, amount_cents, category, vendor, note, spent_at, photo, source, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    expense.id,
+    expense.season,
+    toCents(expense.amount),
+    expense.category,
+    expense.vendor,
+    expense.note ?? null,
+    expense.spentAt,
+    expense.photo ?? null,
+    expense.source,
+    expense.createdAt,
+  );
+  changed();
+  return expense;
+}
+
+export function updateExpense(id: string, input: ExpenseInput) {
+  const old = readExpense(id);
+  if (!old) throw new DataError('This expense no longer exists.');
+  const e = cleanExpense(input);
+  const photo = input.photo === undefined ? old.photo : input.photo || undefined;
+  db.runSync(
+    'UPDATE expenses SET season = ?, amount_cents = ?, category = ?, vendor = ?, note = ?, spent_at = ?, photo = ? WHERE id = ?',
+    e.season,
+    toCents(e.amount),
+    e.category,
+    e.vendor,
+    e.note ?? null,
+    e.spentAt,
+    photo ?? null,
+    id,
+  );
+  if (old.photo && old.photo !== photo) dropPhoto(old.photo);
+  changed();
+}
+
+export function updateExpenseAmount(id: string, amount: number) {
+  if (!(amount > 0)) throw new DataError('The amount must be more than 0.');
+  db.runSync('UPDATE expenses SET amount_cents = ? WHERE id = ?', toCents(amount), id);
+  changed();
+}
+
+export function deleteExpense(id: string) {
+  const old = readExpense(id);
+  if (!old) return;
+  db.runSync('DELETE FROM expenses WHERE id = ?', id);
+  dropPhoto(old.photo);
+  changed();
+}
+
+export function addCategory(name: string): boolean {
+  const value = name.trim();
+  const { expenseCategories } = readSettings();
+  if (!value || expenseCategories.some((c) => c.toLowerCase() === value.toLowerCase())) return false;
+  updateSettings({ expenseCategories: [...expenseCategories, value] });
+  return true;
+}
+
+export function removeCategory(name: string) {
+  updateSettings({ expenseCategories: readSettings().expenseCategories.filter((c) => c !== name) });
+}
+
 export function wipeEverything() {
   db.withTransactionSync(() => {
     db.execSync(`
@@ -250,8 +338,10 @@ export function wipeEverything() {
       DELETE FROM seasons;
       DELETE FROM settings;
       DELETE FROM chat;
+      DELETE FROM expenses;
       DELETE FROM sqlite_sequence WHERE name = 'tickets';
     `);
   });
+  dropAllPhotos();
   changed();
 }

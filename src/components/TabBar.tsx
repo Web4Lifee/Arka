@@ -8,10 +8,10 @@ import { colors, font, space } from '@/constants/theme';
 import { haptic } from '@/lib/platform';
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
-  index: { label: 'Ballina', icon: 'home' },
-  payments: { label: 'Pagesat', icon: 'people' },
-  assistant: { label: 'Asistenti', icon: 'sparkles' },
-  settings: { label: 'Cilësimet', icon: 'settings' },
+  index: { label: 'Home', icon: 'home' },
+  payments: { label: 'Payments', icon: 'people' },
+  assistant: { label: 'Assistant', icon: 'sparkles' },
+  settings: { label: 'Settings', icon: 'settings' },
 };
 
 export function useKeyboardVisible() {

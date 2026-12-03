@@ -7,10 +7,10 @@ export type ReadLine = {
   kind: 'yearly' | 'extra';
 };
 
-const EXTRA = /\b(shtese|extra|donacion|donation|dhurate|kositje|kositja|pastrim|pastrimi)\b/;
-const SKIP = /\b(total|totali|gjithsej|shuma|sum|data|date|lista|faqja|page)\b/;
+const EXTRA = /\b(extra|donation|gift|bonus)\b/;
+const SKIP = /\b(total|totals|sum|subtotal|date|list|page)\b/;
 const NOISE = new Set(
-  'pagoi paguan paguar pagese tarifa tarifen vjetore shtese extra donacion dhurate euro eur per nga dhe me ka te e i'.split(' '),
+  'paid pays pay payment fee yearly annual extra donation gift bonus euro euros eur for from and with by the a'.split(' '),
 );
 const DATE = /\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b/g;
 const MONEY = /(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|euros?\b|eur\b)?/gi;

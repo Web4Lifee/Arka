@@ -62,6 +62,21 @@ const migrations: string[] = [
   );
   `,
   `ALTER TABLE chat ADD COLUMN charts TEXT;`,
+  `
+  CREATE TABLE expenses (
+    id TEXT PRIMARY KEY NOT NULL,
+    season INTEGER NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    category TEXT NOT NULL,
+    vendor TEXT NOT NULL DEFAULT '',
+    note TEXT,
+    spent_at TEXT NOT NULL,
+    photo TEXT,
+    source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'scan', 'assistant')),
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX expenses_season ON expenses(season);
+  `,
 ];
 
 function migrate() {

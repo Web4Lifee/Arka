@@ -7,7 +7,10 @@
     "icon": "./assets/images/icon.png",
     "scheme": "arka",
     "userInterfaceStyle": "light",
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.florii.arka"
@@ -36,8 +39,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Arka përdor kamerën për të fotografuar listat e pagesave.",
-          "photosPermission": "Arka hap fotot që zgjidhni për të lexuar listat e pagesave.",
+          "cameraPermission": "Arka uses the camera to photograph payment lists and receipts.",
+          "photosPermission": "Arka opens the photos you pick to read payment lists and receipts.",
           "microphonePermission": false
         }
       ],
@@ -52,7 +55,8 @@
             "kotlinVersion": "2.2.21"
           }
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

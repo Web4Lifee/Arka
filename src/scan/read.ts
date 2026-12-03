@@ -11,18 +11,18 @@ const LIST = schema.object({
       name: schema.string({ description: "The person's name exactly as written" }),
       amount: schema.number({ minimum: 0, maximum: 100000, description: 'Amount in euros' }),
       kind: schema.enum(['yearly', 'extra'], {
-        description: 'extra only when the line says shtesë, extra, donacion or dhuratë',
+        description: 'extra only when the line says extra, donation or gift',
       }),
     }),
     { maxItems: 60 },
   ),
 });
 
-const INSTRUCTIONS = `You turn a photo of a paper list into data. The list belongs to someone who collects a yearly yard-maintenance fee, so most lines are a person's name and an amount in euros. The names are Albanian.
+const INSTRUCTIONS = `You turn a photo of a paper list into data. The list belongs to someone who collects a yearly yard-maintenance fee, so most lines are a person's name and an amount in euros.
 - Return one entry for every line that has both a name and an amount.
 - Copy names exactly as they appear. Do not translate, shorten or correct them.
 - Skip titles, dates, totals and lines without an amount.
-- kind is "extra" only when the line mentions shtesë, extra, donacion or dhuratë. Otherwise it is "yearly".`;
+- kind is "extra" only when the line mentions extra, donation or gift. Otherwise it is "yearly".`;
 
 export type ReadEntry = ReadLine & { checkAmount: boolean };
 

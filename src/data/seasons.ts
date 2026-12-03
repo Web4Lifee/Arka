@@ -49,18 +49,18 @@ export function useStartSeason() {
   return async () => {
     const label = info.label(info.nextYear);
     const ok = await confirm({
-      title: `Të fillojë sezoni ${label}?`,
+      title: `Start season ${label}?`,
       message:
-        `Do të krijohet një fletëpagesë e papaguar (${formatMoney(fee)}) për ` +
-        `${peopleCount === 1 ? '1 person' : `secilin nga ${peopleCount} personat`}.` +
-        (info.current ? ` Sezoni ${info.label(info.current.year)} mbyllet.` : ''),
-      confirmText: 'Fillo sezonin',
+        `An unpaid receipt (${formatMoney(fee)}) will be created for ` +
+        `${peopleCount === 1 ? '1 person' : `each of the ${peopleCount} people`}.` +
+        (info.current ? ` Season ${info.label(info.current.year)} closes.` : ''),
+      confirmText: 'Start season',
     });
     if (!ok) return;
     try {
       const { created } = startSeason();
       haptic.success();
-      notify(`Sezoni ${label} filloi`, `U krijuan ${created} fletëpagesa të papaguara.`);
+      notify(`Season ${label} started`, `${created} unpaid receipts were created.`);
     } catch (e) {
       showError(e);
     }

@@ -27,9 +27,9 @@ export function PersonForm({ initial, editingId, submitLabel, onSubmit, onCancel
   const lastRef = useRef<TextInputInstance>(null);
 
   const errors = {
-    firstName: firstName.trim() ? undefined : 'Shkruani emrin',
-    fatherName: fatherName.trim() ? undefined : 'Shkruani emrin e babait',
-    lastName: lastName.trim() ? undefined : 'Shkruani mbiemrin',
+    firstName: firstName.trim() ? undefined : 'Enter the first name',
+    fatherName: fatherName.trim() ? undefined : 'Enter the father’s name',
+    lastName: lastName.trim() ? undefined : 'Enter the last name',
   };
   const valid = !errors.firstName && !errors.fatherName && !errors.lastName;
 
@@ -50,10 +50,10 @@ export function PersonForm({ initial, editingId, submitLabel, onSubmit, onCancel
   return (
     <View style={{ gap: space.lg }}>
       <Field
-        label="Emri"
+        label="First name"
         value={firstName}
         onChangeText={setFirstName}
-        placeholder="p.sh. Arben"
+        placeholder="e.g. Arben"
         autoCapitalize="words"
         autoCorrect={false}
         returnKeyType="next"
@@ -63,10 +63,10 @@ export function PersonForm({ initial, editingId, submitLabel, onSubmit, onCancel
       />
       <Field
         ref={fatherRef}
-        label="Emri i babait"
+        label="Father’s name"
         value={fatherName}
         onChangeText={setFatherName}
-        placeholder="p.sh. Ismet"
+        placeholder="e.g. Ismet"
         autoCapitalize="words"
         autoCorrect={false}
         returnKeyType="next"
@@ -76,10 +76,10 @@ export function PersonForm({ initial, editingId, submitLabel, onSubmit, onCancel
       />
       <Field
         ref={lastRef}
-        label="Mbiemri"
+        label="Last name"
         value={lastName}
         onChangeText={setLastName}
-        placeholder="p.sh. Krasniqi"
+        placeholder="e.g. Krasniqi"
         autoCapitalize="words"
         autoCorrect={false}
         returnKeyType="done"
@@ -91,14 +91,14 @@ export function PersonForm({ initial, editingId, submitLabel, onSubmit, onCancel
         <View style={styles.warning}>
           <Icon name="alert" size={18} color={colors.warning} />
           <AppText variant="caption" color={colors.warning} style={{ flex: 1 }}>
-            Ekziston tashmë një person me këtë emër, emër babai dhe mbiemër.
+            Someone with this first name, father’s name and last name is already registered.
           </AppText>
         </View>
       ) : null}
 
       <View style={{ gap: space.sm }}>
         <Button label={submitLabel} icon="check" size="lg" loading={busy} onPress={submit} />
-        {onCancel ? <Button label="Anulo" variant="ghost" onPress={onCancel} /> : null}
+        {onCancel ? <Button label="Cancel" variant="ghost" onPress={onCancel} /> : null}
       </View>
     </View>
   );

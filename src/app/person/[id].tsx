@@ -41,20 +41,20 @@ export default function PersonScreen() {
   if (!person) {
     return (
       <View style={styles.screen}>
-        <ScreenHeader title="Kartela" />
-        <EmptyState icon="person" title="Personi nuk ekziston" message="Mund të jetë fshirë." />
+        <ScreenHeader title="Person" />
+        <EmptyState icon="person" title="Person not found" message="They may have been deleted." />
       </View>
     );
   }
 
   const onDelete = async () => {
     const ok = await confirm({
-      title: `Të fshihet ${fullName(person)}?`,
+      title: `Delete ${fullName(person)}?`,
       message:
         tickets.length > 0
-          ? `Do të fshihen edhe ${tickets.length} fletëpagesat e tij/saj. Ky veprim nuk kthehet mbrapsht.`
-          : 'Ky veprim nuk kthehet mbrapsht.',
-      confirmText: 'Fshij',
+          ? `Their ${tickets.length} receipts are deleted too. This can’t be undone.`
+          : 'This can’t be undone.',
+      confirmText: 'Delete',
       destructive: true,
     });
     if (!ok) return;
@@ -68,11 +68,11 @@ export default function PersonScreen() {
   return (
     <View style={styles.screen}>
       <ScreenHeader
-        title="Kartela"
+        title="Person"
         right={
           <>
-            <IconButton icon="edit" label="Ndrysho" onPress={() => router.push({ pathname: '/person/new', params: { id: person.id } })} />
-            <IconButton icon="trash" label="Fshij personin" color={colors.danger} onPress={onDelete} />
+            <IconButton icon="edit" label="Edit" onPress={() => router.push({ pathname: '/person/new', params: { id: person.id } })} />
+            <IconButton icon="trash" label="Delete person" color={colors.danger} onPress={onDelete} />
           </>
         }
       />
@@ -84,26 +84,26 @@ export default function PersonScreen() {
               {fullName(person)}
             </AppText>
             <AppText variant="caption">
-              Babai: <Text style={{ color: colors.text, fontWeight: font.semibold }}>{person.fatherName}</Text> · Regjistruar më{' '}
+              Father: <Text style={{ color: colors.text, fontWeight: font.semibold }}>{person.fatherName}</Text> · Registered on{' '}
               {formatDate(person.createdAt)}
             </AppText>
           </View>
           <View style={styles.seasonStatus}>
-            <AppText variant="caption">Tarifa vjetore {info.label(season)}</AppText>
+            <AppText variant="caption">Yearly fee {info.label(season)}</AppText>
             <StatusBadge status={status} />
           </View>
 
           <View style={styles.statsRow}>
-            <Stat label="Gjithsej paguar" value={formatMoney(totals.paid)} color={colors.success} />
+            <Stat label="Total paid" value={formatMoney(totals.paid)} color={colors.success} />
             <View style={styles.statDivider} />
-            <Stat label="Pagesa" value={String(totals.paidCount)} />
+            <Stat label="Payments" value={String(totals.paidCount)} />
             <View style={styles.statDivider} />
-            <Stat label="Pa paguar" value={formatMoney(totals.unpaid)} color={totals.unpaid > 0 ? colors.warning : colors.text} />
+            <Stat label="Unpaid" value={formatMoney(totals.unpaid)} color={totals.unpaid > 0 ? colors.warning : colors.text} />
           </View>
         </Card>
 
         <Button
-          label="Pagesë e re"
+          label="New payment"
           icon="add"
           size="lg"
           onPress={() => router.push({ pathname: '/payment/new', params: { personId: person.id } })}
@@ -111,10 +111,10 @@ export default function PersonScreen() {
 
         <Card style={{ paddingHorizontal: space.sm, paddingVertical: space.md }}>
           <View style={{ paddingHorizontal: space.sm }}>
-            <SectionHeader title="Historiku i pagesave" action={<AppText variant="caption">{tickets.length} gjithsej</AppText>} />
+            <SectionHeader title="Payment history" action={<AppText variant="caption">{tickets.length} total</AppText>} />
           </View>
           {tickets.length === 0 ? (
-            <EmptyState icon="receipt" title="Ende s'ka fletëpagesa" message="Pagesat e këtij personi do të shfaqen këtu, sipas datës." />
+            <EmptyState icon="receipt" title="No receipts yet" message="This person’s payments will show up here, newest first." />
           ) : (
             tickets.map((t) => (
               <TicketRow key={t.id} ticket={t} seasonLabel={info.label(t.season)} onPress={() => router.push(`/ticket/${t.id}`)} />

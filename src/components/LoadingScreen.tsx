@@ -19,7 +19,7 @@ export function LoadingScreen({ onLayout }: { onLayout?: (event: LayoutChangeEve
         <AppText variant="heading" style={styles.title}>
           Arka
         </AppText>
-        <ActivityIndicator color={colors.primary} accessibilityLabel="Duke u ngarkuar" />
+        <ActivityIndicator color={colors.primary} accessibilityLabel="Loading" />
       </View>
     </View>
   );

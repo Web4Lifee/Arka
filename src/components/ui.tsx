@@ -170,9 +170,9 @@ export function Avatar({ person, size = 44 }: { person: Pick<Person, 'id' | 'fir
 }
 
 const statusMeta: Record<SeasonStatus, { label: string; bg: string; fg: string; icon: IconName }> = {
-  paid: { label: 'Paguar', bg: colors.successSoft, fg: colors.success, icon: 'checkCircle' },
-  unpaid: { label: 'Pa paguar', bg: colors.warningSoft, fg: colors.warning, icon: 'clock' },
-  none: { label: 'Pa fletëpagesë', bg: colors.surfaceMuted, fg: colors.textMuted, icon: 'info' },
+  paid: { label: 'Paid', bg: colors.successSoft, fg: colors.success, icon: 'checkCircle' },
+  unpaid: { label: 'Unpaid', bg: colors.warningSoft, fg: colors.warning, icon: 'clock' },
+  none: { label: 'No receipt', bg: colors.surfaceMuted, fg: colors.textMuted, icon: 'info' },
 };
 
 export function StatusBadge({ status, compact }: { status: SeasonStatus; compact?: boolean }) {
@@ -220,7 +220,7 @@ export function Chip({
       {onRemove ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Hiq ${label}`}
+          accessibilityLabel={`Remove ${label}`}
           hitSlop={8}
           onPress={() => {
             haptic.tap();

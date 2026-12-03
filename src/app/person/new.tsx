@@ -20,7 +20,7 @@ export default function PersonFormScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScreenHeader title={editing ? 'Ndrysho personin' : 'Person i ri'} mode="close" />
+      <ScreenHeader title={editing ? 'Edit person' : 'New person'} mode="close" />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}
         keyboardShouldPersistTaps="handled">
@@ -30,15 +30,15 @@ export default function PersonFormScreen() {
           </View>
           <AppText variant="caption" style={{ flex: 1 }}>
             {editing
-              ? 'Ndryshoni të dhënat e personit. Pagesat e tij/saj mbeten të pandryshuara.'
-              : 'Regjistroni personin që paguan për mirëmbajtjen e oborrit. Nëse sezoni ka filluar, krijohet automatikisht fletëpagesa vjetore.'}
+              ? 'Change the person’s details. Their payments stay as they are.'
+              : 'Register someone who pays for the yard maintenance. If a season is running, their yearly receipt is created automatically.'}
           </AppText>
         </View>
         <Card>
           <PersonForm
             initial={existing ?? { firstName: first ?? '', lastName: last ?? '' }}
             editingId={existing?.id}
-            submitLabel={editing ? 'Ruaj ndryshimet' : 'Regjistro personin'}
+            submitLabel={editing ? 'Save changes' : 'Register person'}
             onSubmit={(input) =>
               attempt(() => {
                 if (existing) {

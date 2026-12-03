@@ -31,18 +31,27 @@ import { usePeople, useSettings, useTickets } from '@/db/queries';
 import { confirm, haptic } from '@/lib/platform';
 
 const TOOL_LABELS: Record<string, string> = {
-  seasonSummary: 'Duke llogaritur totalet…',
-  findPeople: 'Duke kërkuar personin…',
-  unpaidPeople: 'Duke parë kush s’ka paguar…',
-  recentPayments: 'Duke parë pagesat e fundit…',
-  preparePayment: 'Duke përgatitur pagesën…',
-  prepareNewPerson: 'Duke përgatitur personin…',
+  seasonSummary: 'Adding up the totals…',
+  findPeople: 'Looking up the person…',
+  unpaidPeople: 'Checking who hasn’t paid…',
+  recentPayments: 'Reading the latest payments…',
+  preparePayment: 'Preparing the payment…',
+  prepareChange: 'Preparing the change…',
+  checkIssues: 'Checking the data…',
+  showChart: 'Drawing the chart…',
+  prepareNewPerson: 'Preparing the new person…',
+  findExpenses: 'Looking through the expenses…',
+  prepareExpense: 'Preparing the expense…',
 };
 
-function examples(onDevice: boolean, name: string, fee: number) {
-  return onDevice
-    ? ['How much have we collected this season?', 'Who still has to pay the yearly fee?', 'Show the last payments', `${name} paid ${fee} euros`]
-    : ['Sa kemi mbledhur këtë sezon?', 'Kush s’ka paguar ende?', 'Pagesat e fundit', `${name} pagoi ${fee} €`];
+function examples(name: string, fee: number) {
+  return [
+    'How much is left in the fund?',
+    'Who still has to pay the yearly fee?',
+    `${name} paid ${fee}`,
+    'We paid the gardener 70 for mowing',
+    'Make the season report',
+  ];
 }
 
 type Item = ChatMessage | { id: 'pending'; pending: Pending };
@@ -78,7 +87,7 @@ export default function AssistantScreen() {
   };
 
   const onClear = async () => {
-    const ok = await confirm({ title: 'Të fshihet biseda?', confirmText: 'Fshij', destructive: true });
+    const ok = await confirm({ title: 'Clear the conversation?', confirmText: 'Clear', destructive: true });
     if (ok) clear();
   };
 
@@ -92,12 +101,12 @@ export default function AssistantScreen() {
           <View style={styles.engine}>
             <View style={[styles.dot, { backgroundColor: onDevice ? colors.success : colors.textFaint }]} />
             <AppText variant="caption">
-              {model.status === 'checking' ? 'Duke kontrolluar modelin…' : onDevice ? `${modelName} · në pajisje` : 'Asistent lokal · pa model AI'}
+              {model.status === 'checking' ? 'Checking the model…' : onDevice ? `${modelName} · on device` : 'Local assistant · no AI model'}
             </AppText>
           </View>
         </View>
-        <IconButton icon="scan" label="Skano listën" onPress={() => router.push('/scan')} />
-        {messages.length ? <IconButton icon="trash" label="Fshi bisedën" onPress={onClear} /> : null}
+        <IconButton icon="scan" label="Scan a list" onPress={() => router.push('/scan')} />
+        {messages.length ? <IconButton icon="trash" label="Clear conversation" onPress={onClear} /> : null}
       </View>
 
       <ModelNotice model={model} onDownload={download} />
@@ -121,7 +130,7 @@ export default function AssistantScreen() {
           )
         }
         ListEmptyComponent={
-          <Intro onDevice={onDevice} examples={examples(onDevice, payer, fee)} onPick={submit} />
+          <Intro onDevice={onDevice} examples={examples(payer, fee)} onPick={submit} />
         }
       />
 
@@ -149,7 +158,7 @@ export default function AssistantScreen() {
           <TextInput
             value={input}
             onChangeText={setInput}
-            placeholder={onDevice ? 'Ask about payments…' : 'Shkruani një pyetje…'}
+            placeholder="Ask about payments…"
             placeholderTextColor={colors.textFaint}
             multiline
             style={styles.input}
@@ -158,13 +167,13 @@ export default function AssistantScreen() {
             returnKeyType="send"
           />
           {pending ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Ndalo" onPress={stop} style={[styles.send, styles.stop]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Stop" onPress={stop} style={[styles.send, styles.stop]}>
               <Icon name="stop" size={16} color={colors.text} />
             </Pressable>
           ) : (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Dërgo"
+              accessibilityLabel="Send"
               disabled={!input.trim()}
               onPress={() => submit()}
               style={[styles.send, !input.trim() && { opacity: 0.35 }]}>
@@ -184,7 +193,7 @@ function ModelNotice({ model, onDownload }: { model: DeviceModel; onDownload: ()
       <View style={styles.notice}>
         <Icon name="chip" size={18} color={colors.textMuted} />
         <AppText variant="caption" style={{ flex: 1 }}>
-          {reasonText(model.reason)} Deri atëherë përgjigjet asistenti lokal.
+          {reasonText(model.reason)} Until then the local assistant answers.
         </AppText>
       </View>
     );
@@ -195,10 +204,10 @@ function ModelNotice({ model, onDownload }: { model: DeviceModel; onDownload: ()
       <Icon name="download" size={18} color={colors.primary} />
       <AppText variant="caption" style={{ flex: 1 }}>
         {model.status === 'downloading'
-          ? `${modelName} po shkarkohet${pct === null ? '…' : ` · ${pct}%`}`
-          : `${modelName} mund të shkarkohet në këtë telefon.`}
+          ? `Downloading ${modelName}${pct === null ? '…' : ` · ${pct}%`}`
+          : `${modelName} can be downloaded on this phone.`}
       </AppText>
-      {model.status === 'downloadable' ? <Button label="Shkarko" onPress={onDownload} /> : <ActivityIndicator color={colors.primary} />}
+      {model.status === 'downloadable' ? <Button label="Download" onPress={onDownload} /> : <ActivityIndicator color={colors.primary} />}
     </View>
   );
 }
@@ -217,17 +226,17 @@ function Intro({ onDevice, examples, onPick, style }: IntroProps) {
         <Icon name="sparkles" size={28} color={colors.primary} />
       </View>
       <AppText variant="heading" style={{ textAlign: 'center' }}>
-        Pyet për pagesat
+        Ask about your payments
       </AppText>
       <AppText variant="caption" style={{ textAlign: 'center', maxWidth: 300 }}>
         {onDevice
-          ? `Përgjigjet ${modelName} direkt në telefon, pa internet. Apple Intelligence nuk e mbështet ende shqipen, prandaj shkruani në anglisht. Pagesat ruhen vetëm pasi t’i konfirmoni.`
-          : 'Asistenti lokal kupton pyetje të thjeshta në shqip dhe anglisht. Pagesat ruhen vetëm pasi t’i konfirmoni.'}
+          ? `${modelName} answers right on your phone, without internet. Nothing is saved, deleted or changed until you confirm it.`
+          : 'The local assistant understands simple questions and commands. Nothing is saved, deleted or changed until you confirm it.'}
       </AppText>
       <View style={styles.examples}>
         <Pressable onPress={() => router.push('/scan')} style={({ pressed }) => [styles.example, styles.scanExample, pressed && { opacity: 0.7 }]}>
           <Icon name="scan" size={18} color={colors.primaryDark} />
-          <Text style={[styles.exampleText, { color: colors.primaryDark }]}>Skano një listë me pagesa</Text>
+          <Text style={[styles.exampleText, { color: colors.primaryDark }]}>Scan a payment list</Text>
         </Pressable>
         {examples.map((e) => (
           <Pressable key={e} onPress={() => onPick(e)} style={({ pressed }) => [styles.example, pressed && { opacity: 0.7 }]}>
@@ -263,14 +272,14 @@ function Bubble({
         <DraftCard key={d.id} draft={d} onConfirm={() => onConfirm(d)} onDismiss={() => onDismiss(d)} />
       ))}
       {!mine && message.engine ? (
-        <Text style={styles.meta}>{message.engine === 'device' ? modelName : 'Asistent lokal'}</Text>
+        <Text style={styles.meta}>{message.engine === 'device' ? modelName : 'Local assistant'}</Text>
       ) : null}
     </View>
   );
 }
 
 function PendingBubble({ pending }: { pending: Pending }) {
-  const label = pending.tool ? (TOOL_LABELS[pending.tool] ?? 'Duke punuar…') : 'Duke menduar…';
+  const label = pending.tool ? (TOOL_LABELS[pending.tool] ?? 'Working…') : 'Thinking…';
   return (
     <View style={styles.row}>
       <View style={[styles.bubble, styles.bubbleBot]}>

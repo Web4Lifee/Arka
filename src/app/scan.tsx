@@ -21,15 +21,15 @@ import { readPhoto, type ReadEntry } from '@/scan/read';
 type Step = { name: 'pick' } | { name: 'reading'; page: number; pages: number } | { name: 'review' } | { name: 'done'; result: SaveResult };
 
 const READ_ERRORS: Record<string, string> = {
-  ERR_UNSUPPORTED_LANGUAGE: 'modeli nuk e kuptoi gjuhën e fletës',
-  ERR_MODEL_REFUSAL: 'modeli refuzoi ta lexojë',
-  ERR_TIMEOUT: 'leximi zgjati shumë',
-  ERR_UNSUPPORTED_FEATURE: 'ky model nuk lexon foto',
-  ERR_CONTEXT_WINDOW_EXCEEDED: 'fleta ka shumë rreshta, provoni ta fotografoni në dy pjesë',
-  ERR_APP_BACKGROUND: 'aplikacioni doli në sfond',
+  ERR_UNSUPPORTED_LANGUAGE: 'the model didn’t understand the language on the page',
+  ERR_MODEL_REFUSAL: 'the model declined to read it',
+  ERR_TIMEOUT: 'reading took too long',
+  ERR_UNSUPPORTED_FEATURE: 'this model can’t read photos',
+  ERR_CONTEXT_WINDOW_EXCEEDED: 'the page has too many lines, try photographing it in two parts',
+  ERR_APP_BACKGROUND: 'the app went to the background',
 };
 
-const PLACEHOLDER = 'Një rresht për person, p.sh.\nArben Krasniqi 35\nDrita Gashi 35\nFatmir Berisha 20 shtesë';
+const PLACEHOLDER = 'One line per person, e.g.\nArben Krasniqi 35\nDrita Gashi 35\nFatmir Berisha 20 extra';
 
 export default function ScanScreen() {
   const insets = useSafeAreaInsets();
@@ -72,14 +72,14 @@ export default function ScanScreen() {
           return;
         }
         const code = errorCode(e);
-        failed.push(`Fotoja ${i + 1}: ${(code && READ_ERRORS[code]) ?? (e instanceof Error ? e.message : 'nuk u lexua')}`);
+        failed.push(`Photo ${i + 1}: ${(code && READ_ERRORS[code]) ?? (e instanceof Error ? e.message : 'could not be read')}`);
       }
     }
     controller.current = null;
     setProblems(failed);
     if (!found.length) {
       setStep({ name: 'pick' });
-      notify('Nuk u gjet asnjë pagesë', failed.join('\n') || 'Provoni një foto më të qartë, ose shkruani listën si tekst.');
+      notify('No payments found', failed.join('\n') || 'Try a sharper photo, or type the list as text.');
       return;
     }
     haptic.success();
@@ -89,7 +89,7 @@ export default function ScanScreen() {
   const fromCamera = async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      notify('Kamera nuk lejohet', 'Lejojeni kamerën për Arka te Settings të telefonit.');
+      notify('Camera not allowed', 'Allow camera access for Arka in the phone’s Settings.');
       return;
     }
     const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
@@ -109,7 +109,7 @@ export default function ScanScreen() {
   const fromText = () => {
     const lines = parseList(text);
     if (!lines.length) {
-      notify('Nuk u gjet asnjë pagesë', 'Shkruani një rresht për person: emri dhe shuma.');
+      notify('No payments found', 'Write one line per person: the name and the amount.');
       return;
     }
     setProblems([]);
@@ -142,15 +142,15 @@ export default function ScanScreen() {
   if (step.name === 'reading') {
     return (
       <View style={styles.screen}>
-        <ScreenHeader title="Skano listën" mode="close" />
+        <ScreenHeader title="Scan a list" mode="close" />
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <AppText variant="heading">Duke lexuar fletën…</AppText>
+          <AppText variant="heading">Reading the page…</AppText>
           <AppText variant="caption" style={{ textAlign: 'center' }}>
-            {step.pages > 1 ? `Fotoja ${step.page} nga ${step.pages} · ` : ''}
-            {modelName} në telefon, pa internet
+            {step.pages > 1 ? `Photo ${step.page} of ${step.pages} · ` : ''}
+            {modelName} on your phone, no internet
           </AppText>
-          <Button label="Ndalo" variant="secondary" onPress={() => controller.current?.abort()} />
+          <Button label="Stop" variant="secondary" onPress={() => controller.current?.abort()} />
         </View>
       </View>
     );
@@ -160,17 +160,17 @@ export default function ScanScreen() {
     const { result } = step;
     return (
       <View style={styles.screen}>
-        <ScreenHeader title="Skano listën" mode="close" />
+        <ScreenHeader title="Scan a list" mode="close" />
         <View style={styles.center}>
           <View style={styles.doneIcon}>
             <Icon name="checkCircle" size={34} color={colors.success} />
           </View>
           <AppText variant="title" style={{ textAlign: 'center' }}>
-            {result.saved === 1 ? 'U ruajt 1 pagesë' : `U ruajtën ${result.saved} pagesa`}
+            {result.saved === 1 ? '1 payment saved' : `${result.saved} payments saved`}
           </AppText>
           <AppText variant="body" color={colors.textMuted} style={{ textAlign: 'center' }}>
-            Gjithsej {formatMoney(result.total)}
-            {result.created ? ` · ${result.created} persona të rinj` : ''}
+            Total {formatMoney(result.total)}
+            {result.created ? ` · ${result.created} new people` : ''}
           </AppText>
           {result.failed.length ? (
             <View style={styles.problems}>
@@ -182,8 +182,8 @@ export default function ScanScreen() {
             </View>
           ) : null}
           <View style={{ gap: space.sm, alignSelf: 'stretch', marginTop: space.lg }}>
-            <Button label="Shiko Ballinën" icon="home" size="lg" onPress={() => router.dismissTo('/')} />
-            <Button label="Skano një listë tjetër" variant="ghost" onPress={restart} />
+            <Button label="Go to Home" icon="home" size="lg" onPress={() => router.dismissTo('/')} />
+            <Button label="Scan another list" variant="ghost" onPress={restart} />
           </View>
         </View>
       </View>
@@ -193,11 +193,11 @@ export default function ScanScreen() {
   if (step.name === 'review') {
     return (
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScreenHeader title="Kontrollo listën" subtitle={`${rows.length} rreshta`} mode="close" />
+        <ScreenHeader title="Check the list" subtitle={`${rows.length} lines`} mode="close" />
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: space.xl }]} keyboardShouldPersistTaps="handled">
           <View style={styles.summary}>
-            <Pill color={colors.success} text={`${ready.length} gati`} />
-            {blocked ? <Pill color={colors.warning} text={`${blocked} për t’u parë`} /> : null}
+            <Pill color={colors.success} text={`${ready.length} ready`} />
+            {blocked ? <Pill color={colors.warning} text={`${blocked} to check`} /> : null}
           </View>
           {problems.map((p) => (
             <AppText key={p} variant="caption" color={colors.danger}>
@@ -207,16 +207,16 @@ export default function ScanScreen() {
           {rows.map((row, i) => (
             <RowCard key={row.key} row={row} plan={plans[i]} people={people} onChange={(patch) => update(row.key, patch)} />
           ))}
-          <Button label="Fillo nga e para" variant="ghost" onPress={restart} />
+          <Button label="Start over" variant="ghost" onPress={restart} />
         </ScrollView>
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
           {blocked ? (
             <AppText variant="caption" color={colors.warning} style={{ textAlign: 'center' }}>
-              Zgjidhni ose hiqni rreshtat e shënuar me portokalli
+              Resolve or remove the lines marked in orange
             </AppText>
           ) : null}
           <Button
-            label={ready.length ? `Ruaj ${ready.length} pagesa · ${formatMoney(total)}` : 'Asgjë për të ruajtur'}
+            label={ready.length ? `Save ${ready.length} payments · ${formatMoney(total)}` : 'Nothing to save'}
             icon="check"
             size="lg"
             disabled={blocked > 0 || ready.length === 0}
@@ -229,7 +229,7 @@ export default function ScanScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScreenHeader title="Skano listën" mode="close" />
+      <ScreenHeader title="Scan a list" mode="close" />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]} keyboardShouldPersistTaps="handled">
         <Card style={{ gap: space.md }}>
           <View style={styles.hero}>
@@ -237,9 +237,9 @@ export default function ScanScreen() {
               <Icon name="scan" size={26} color={colors.primary} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
-              <AppText variant="heading">Fotografo fletoren</AppText>
+              <AppText variant="heading">Photograph the list</AppText>
               <AppText variant="caption">
-                Emrat dhe shumat lexohen në telefon. Para se të ruhet diçka, i kontrolloni një nga një.
+                Names and amounts are read on your phone. You check every line before anything is saved.
               </AppText>
             </View>
           </View>
@@ -247,8 +247,8 @@ export default function ScanScreen() {
             <ActivityIndicator color={colors.primary} />
           ) : canReadPhotos ? (
             <View style={{ gap: space.sm }}>
-              <Button label="Bëj foto" icon="camera" size="lg" onPress={fromCamera} />
-              <Button label="Zgjidh nga fotot" icon="photo" variant="secondary" onPress={fromLibrary} />
+              <Button label="Take a photo" icon="camera" size="lg" onPress={fromCamera} />
+              <Button label="Choose from photos" icon="photo" variant="secondary" onPress={fromLibrary} />
             </View>
           ) : (
             <View style={styles.notice}>
@@ -257,9 +257,9 @@ export default function ScanScreen() {
                 {model.status === 'off'
                   ? reasonText(model.reason)
                   : model.status === 'ready'
-                    ? `${modelName} në këtë telefon nuk lexon foto.`
-                    : `${modelName} ende po shkarkohet.`}{' '}
-                Mund ta shkruani listën më poshtë.
+                    ? `${modelName} on this phone can’t read photos.`
+                    : `${modelName} is still downloading.`}{' '}
+                You can type the list below.
               </AppText>
             </View>
           )}
@@ -267,7 +267,7 @@ export default function ScanScreen() {
 
         <View style={styles.or}>
           <View style={styles.rule} />
-          <Text style={styles.orText}>ose shkruani listën</Text>
+          <Text style={styles.orText}>or type the list</Text>
           <View style={styles.rule} />
         </View>
 
@@ -281,7 +281,7 @@ export default function ScanScreen() {
             autoCorrect={false}
             style={styles.textArea}
           />
-          <Button label="Lexo listën" icon="check" variant="secondary" disabled={!text.trim()} onPress={fromText} />
+          <Button label="Read the list" icon="check" variant="secondary" disabled={!text.trim()} onPress={fromText} />
         </Card>
       </ScrollView>
     </KeyboardAvoidingView>

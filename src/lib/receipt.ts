@@ -34,34 +34,34 @@ function styles(width: number, heightMm: number) {
 
 export function receiptHtml(ticket: Ticket, person: Person, settings: Settings, seasonLabel: string): string {
   const paid = ticket.status === 'paid';
-  const type = ticket.kind === 'annual' ? 'Tarifa vjetore' : 'Pagesë shtesë';
+  const type = ticket.kind === 'annual' ? 'Yearly fee' : 'Extra payment';
   const extra = ticket.kind === 'annual' && ticket.due && ticket.amount > ticket.due ? ticket.amount - ticket.due : 0;
 
   return `<!DOCTYPE html>
-<html lang="sq"><head><meta charset="utf-8" />
+<html lang="en"><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>${styles(settings.paperWidth, estimateHeight(ticket, settings) / PT_PER_MM)}</style></head>
 <body>
   <div class="c org">${esc(settings.organization)}</div>
-  <div class="c title">FLETËPAGESË</div>
+  <div class="c title">RECEIPT</div>
   <div class="sep"></div>
-  <div class="row"><span>Nr.</span><span class="b">${receiptNumber(ticket.number)}</span></div>
-  <div class="row"><span>Data</span><span>${numericDate(ticket.paidAt ?? ticket.createdAt)}</span></div>
-  <div class="row"><span>Sezoni</span><span>${esc(seasonLabel)}</span></div>
+  <div class="row"><span>No.</span><span class="b">${receiptNumber(ticket.number)}</span></div>
+  <div class="row"><span>Date</span><span>${numericDate(ticket.paidAt ?? ticket.createdAt)}</span></div>
+  <div class="row"><span>Season</span><span>${esc(seasonLabel)}</span></div>
   <div class="sep"></div>
-  <div class="muted">Paguesi</div>
+  <div class="muted">Paid by</div>
   <div class="b">${esc(formalName(person))}</div>
   <div class="sep"></div>
   <div class="muted">${type}</div>
   ${ticket.reasons.map((r) => `<div>- ${esc(r)}</div>`).join('')}
-  ${ticket.note ? `<div class="muted" style="margin-top:1.5mm">Shënim: ${esc(ticket.note)}</div>` : ''}
+  ${ticket.note ? `<div class="muted" style="margin-top:1.5mm">Note: ${esc(ticket.note)}</div>` : ''}
   <div class="sep"></div>
-  ${extra > 0 ? `<div class="row muted"><span>Tarifa</span><span>${formatMoney(ticket.due ?? 0)}</span></div><div class="row muted"><span>Shtesë</span><span>${formatMoney(extra)}</span></div>` : ''}
-  <div class="row total"><span>${paid ? 'TOTALI' : "PËR T'U PAGUAR"}</span><span>${formatMoney(ticket.amount)}</span></div>
-  <div class="c"><span class="stamp">${paid ? 'PAGUAR' : 'PA PAGUAR'}</span></div>
+  ${extra > 0 ? `<div class="row muted"><span>Fee</span><span>${formatMoney(ticket.due ?? 0)}</span></div><div class="row muted"><span>Extra</span><span>${formatMoney(extra)}</span></div>` : ''}
+  <div class="row total"><span>${paid ? 'TOTAL' : 'AMOUNT DUE'}</span><span>${formatMoney(ticket.amount)}</span></div>
+  <div class="c"><span class="stamp">${paid ? 'PAID' : 'UNPAID'}</span></div>
   <div class="sep"></div>
-  <div class="row"><span>Pranoi</span><span>${esc(settings.adminName)}</span></div>
-  <div class="c" style="margin-top:4mm">Faleminderit!</div>
+  <div class="row"><span>Received by</span><span>${esc(settings.adminName)}</span></div>
+  <div class="c" style="margin-top:4mm">Thank you!</div>
 </body></html>`;
 }
 

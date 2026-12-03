@@ -35,7 +35,7 @@ export type SaveResult = {
   failed: { name: string; message: string }[];
 };
 
-const NOTE = 'Nga lista e skanuar';
+const NOTE = 'From a scanned list';
 
 export function toRows(lines: (ReadLine & { checkAmount?: boolean })[]): ScanRow[] {
   const people = readPeople();
@@ -46,7 +46,7 @@ export function toRows(lines: (ReadLine & { checkAmount?: boolean })[]): ScanRow
       key: `${stamp}-${i}`,
       line: l.line,
       name: l.name,
-      amountText: String(l.amount).replace('.', ','),
+      amountText: String(l.amount),
       kind: l.kind,
       personId: m.personId,
       options: m.options,
@@ -72,15 +72,15 @@ export function planRows(rows: ScanRow[]): RowPlan[] {
   return rows.map((row): RowPlan => {
     if (!row.include) return { state: 'skip' };
     const amount = parseAmount(row.amountText);
-    if (!(amount > 0)) return { state: 'blocked', reason: 'Shkruani një shumë të vlefshme' };
+    if (!(amount > 0)) return { state: 'blocked', reason: 'Enter a valid amount' };
 
     if (row.newPerson) {
-      if (!complete(row.newPerson)) return { state: 'blocked', reason: 'Plotësoni emrin, emrin e babait dhe mbiemrin' };
-      const what = row.kind === 'yearly' ? `Tarifa vjetore ${info.label(info.active)}` : 'Pagesë shtesë';
-      return { state: 'ready', amount, title: `Person i ri · ${what}` };
+      if (!complete(row.newPerson)) return { state: 'blocked', reason: 'Fill in the first name, father’s name and last name' };
+      const what = row.kind === 'yearly' ? `Yearly fee ${info.label(info.active)}` : 'Extra payment';
+      return { state: 'ready', amount, title: `New person · ${what}` };
     }
     if (!row.personId) {
-      return { state: 'blocked', reason: row.options.length ? 'Zgjidhni personin ose regjistrojeni si të ri' : 'Nuk u gjet mes personave' };
+      return { state: 'blocked', reason: row.options.length ? 'Pick the person or register them as new' : 'Not found among your people' };
     }
 
     let res = planPayment({ personId: row.personId, amount, type: row.kind, claimed });
@@ -89,7 +89,7 @@ export function planRows(rows: ScanRow[]): RowPlan[] {
       res = planPayment({ personId: row.personId, amount, type: 'extra', claimed });
       switched = res.ok;
     }
-    if (!res.ok || res.draft.kind !== 'payment') return { state: 'blocked', reason: 'Kjo pagesë nuk mund të përgatitet' };
+    if (!res.ok || res.draft.kind !== 'payment') return { state: 'blocked', reason: 'This payment can’t be prepared' };
 
     const d = res.draft;
     if (d.settleTicketId) claimed.tickets.add(d.settleTicketId);
@@ -97,8 +97,8 @@ export function planRows(rows: ScanRow[]): RowPlan[] {
     return {
       state: 'ready',
       amount,
-      title: d.annual ? `Tarifa vjetore ${d.seasonLabel}${d.settleTicketId ? ' · mbyll fletën e hapur' : ''}` : 'Pagesë shtesë',
-      note: switched ? 'E ka paguar tarifën, ruhet si pagesë shtesë' : undefined,
+      title: d.annual ? `Yearly fee ${d.seasonLabel}${d.settleTicketId ? ' · closes the open receipt' : ''}` : 'Extra payment',
+      note: switched ? 'Already paid the fee, saved as an extra payment' : undefined,
     };
   });
 }

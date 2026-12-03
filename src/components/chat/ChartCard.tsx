@@ -2,22 +2,26 @@ import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { computeChart, type Bar, type ChartData, type ChartSpec } from '@/charts/analyses';
+import { computeChart, type Bar, type ChartData, type ChartSpec, type FlowBar } from '@/charts/analyses';
 import { Icon } from '@/components/Icon';
 import { AppText } from '@/components/ui';
 import { colors, font, radius, space } from '@/constants/theme';
-import { usePeople, useSeasons, useSettings, useTickets } from '@/db/queries';
+import { useExpenses, usePeople, useSeasons, useSettings, useTickets } from '@/db/queries';
 import { formatMoney } from '@/lib/format';
 
 const BAR_HEIGHT = 120;
-const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace('.', ',')}k` : String(Math.round(n)));
+const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(Math.round(n)));
 
 export function ChartCard({ spec }: { spec: ChartSpec }) {
   const people = usePeople();
   const tickets = useTickets();
   const settings = useSettings();
   const seasons = useSeasons();
-  const data = useMemo(() => computeChart(spec, { people, tickets, settings, seasons }), [spec, people, tickets, settings, seasons]);
+  const expenses = useExpenses();
+  const data = useMemo(
+    () => computeChart(spec, { people, tickets, settings, seasons, expenses }),
+    [spec, people, tickets, settings, seasons, expenses],
+  );
 
   return (
     <View style={styles.card}>
@@ -53,8 +57,12 @@ function Body({ data }: { data: ChartData }) {
       return <Compare data={data} />;
     case 'summary':
       return <Summary data={data} />;
+    case 'fund':
+      return <FundBody data={data} />;
+    case 'flow':
+      return <Flow bars={data.bars} />;
     default:
-      return <AppText variant="caption">Shtoni persona dhe pagesa që të shfaqet grafiku.</AppText>;
+      return <AppText variant="caption">Add people and payments to see this chart.</AppText>;
   }
 }
 
@@ -65,7 +73,7 @@ function Columns({ bars, goal }: { bars: Bar[]; goal?: number }) {
       <View style={styles.columns}>
         {goal ? (
           <View style={[styles.goalLine, { bottom: (goal / max) * BAR_HEIGHT }]}>
-            <Text style={styles.goalText}>Kostoja {formatMoney(goal)}</Text>
+            <Text style={styles.goalText}>Goal {formatMoney(goal)}</Text>
           </View>
         ) : null}
         {bars.map((b, i) => (
@@ -94,7 +102,7 @@ function Columns({ bars, goal }: { bars: Bar[]; goal?: number }) {
 }
 
 function Ranking({ rows }: { rows: Bar[] }) {
-  if (!rows.length) return <AppText variant="caption">Asgjë për të treguar.</AppText>;
+  if (!rows.length) return <AppText variant="caption">Nothing to show yet.</AppText>;
   const max = Math.max(...rows.map((r) => r.value), 1);
   return (
     <View style={{ gap: space.sm }}>
@@ -134,7 +142,7 @@ function Compare({ data }: { data: Extract<ChartData, { type: 'compare' }> }) {
           <View style={styles.rankTop}>
             <Text style={[styles.rankLabel, s.current && { color: colors.primaryDark }]}>
               {s.label}
-              {s.current ? ' · tani' : ''}
+              {s.current ? ' · now' : ''}
             </Text>
             <Text style={styles.rankValue}>{formatMoney(s.collected)}</Text>
           </View>
@@ -143,11 +151,11 @@ function Compare({ data }: { data: Extract<ChartData, { type: 'compare' }> }) {
             <View style={[styles.goalTick, { left: `${(data.goal / max) * 100}%` }]} />
           </View>
           <Text style={styles.rankSub}>
-            {s.paid}/{s.total} paguar{s.outstanding > 0 ? ` · ${formatMoney(s.outstanding)} pa paguar` : ''}
+            {s.paid}/{s.total} paid{s.outstanding > 0 ? ` · ${formatMoney(s.outstanding)} unpaid` : ''}
           </Text>
         </View>
       ))}
-      <Text style={styles.legend}>Vija e hollë: kostoja {formatMoney(data.goal)}</Text>
+      <Text style={styles.legend}>Thin line: goal {formatMoney(data.goal)}</Text>
     </View>
   );
 }
@@ -157,15 +165,75 @@ function Summary({ data }: { data: Extract<ChartData, { type: 'summary' }> }) {
     <View style={{ gap: space.md }}>
       <View style={styles.rankTop}>
         <Text style={styles.big}>{formatMoney(data.collected)}</Text>
-        <Text style={styles.rankSub}>nga {formatMoney(data.goal)}</Text>
+        <Text style={styles.rankSub}>of {formatMoney(data.goal)}</Text>
       </View>
       <View style={[styles.track, { height: 12 }]}>
         <View style={[styles.fill, { width: `${Math.max(data.progress * 100, data.collected > 0 ? 2 : 0)}%`, backgroundColor: colors.primary }]} />
       </View>
       <View style={styles.tiles}>
-        <Tile value={`${data.paid}/${data.total}`} label="paguar" />
-        <Tile value={formatMoney(data.outstanding)} label={`${data.unpaid} pa paguar`} warn={data.unpaid > 0} />
-        <Tile value={formatMoney(data.extra)} label="shtesë" />
+        <Tile value={`${data.paid}/${data.total}`} label="paid" />
+        <Tile value={formatMoney(data.outstanding)} label={`${data.unpaid} unpaid`} warn={data.unpaid > 0} />
+        <Tile value={formatMoney(data.extra)} label="extra" />
+      </View>
+    </View>
+  );
+}
+
+function FundBody({ data }: { data: Extract<ChartData, { type: 'fund' }> }) {
+  const available = Math.max(data.opening + data.collected, 0);
+  const share = available > 0 ? Math.min(1, data.spent / available) : data.spent > 0 ? 1 : 0;
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={styles.rankTop}>
+        <Text style={[styles.big, data.balance < 0 && { color: colors.danger }]}>{formatMoney(data.balance)}</Text>
+        <Text style={styles.rankSub}>left</Text>
+      </View>
+      <View style={[styles.track, { height: 12 }]}>
+        <View style={[styles.fill, { width: `${share * 100}%`, backgroundColor: colors.danger }]} />
+      </View>
+      <View style={styles.tiles}>
+        {data.opening ? <Tile value={formatMoney(data.opening)} label={data.openingLabel ? `from ${data.openingLabel}` : 'carried over'} /> : null}
+        <Tile value={formatMoney(data.collected)} label="came in" />
+        <Tile value={formatMoney(data.spent)} label="spent" warn={data.balance < 0} />
+      </View>
+    </View>
+  );
+}
+
+function Flow({ bars }: { bars: FlowBar[] }) {
+  const max = Math.max(...bars.map((b) => Math.max(b.income, b.spent)), 1) * 1.08;
+  return (
+    <View>
+      <View style={styles.columns}>
+        {bars.map((b, i) => (
+          <View key={`${b.label}-${i}`} style={styles.flowColumn}>
+            <View
+              style={[
+                styles.flowBar,
+                { height: Math.max(b.income > 0 ? 3 : 1, (b.income / max) * BAR_HEIGHT), backgroundColor: b.faded ? colors.surfaceMuted : '#A9D5BC' },
+              ]}
+            />
+            <View
+              style={[
+                styles.flowBar,
+                { height: Math.max(b.spent > 0 ? 3 : 1, (b.spent / max) * BAR_HEIGHT), backgroundColor: b.faded ? colors.surfaceMuted : '#EFA79F' },
+              ]}
+            />
+          </View>
+        ))}
+      </View>
+      <View style={styles.columnLabels}>
+        {bars.map((b, i) => (
+          <Text key={`${b.label}-${i}`} style={[styles.columnLabel, b.faded && { color: colors.textFaint }]} numberOfLines={1}>
+            {b.label}
+          </Text>
+        ))}
+      </View>
+      <View style={styles.legendRow}>
+        <View style={[styles.dot, { backgroundColor: '#A9D5BC' }]} />
+        <Text style={styles.legend}>in</Text>
+        <View style={[styles.dot, { backgroundColor: '#EFA79F', marginLeft: space.sm }]} />
+        <Text style={styles.legend}>out</Text>
       </View>
     </View>
   );
@@ -207,6 +275,10 @@ const styles = StyleSheet.create({
   columns: { height: BAR_HEIGHT + 18, flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
   column: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 2 },
   columnBar: { width: '100%', borderRadius: 4, backgroundColor: '#A9D5BC' },
+  flowColumn: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 1 },
+  flowBar: { flex: 1, borderRadius: 3 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: space.sm },
+  dot: { width: 8, height: 8, borderRadius: 4 },
   columnValue: { fontSize: 10, fontWeight: font.bold, color: colors.primaryDark },
   columnLabels: { flexDirection: 'row', gap: 4, marginTop: 4 },
   columnLabel: { flex: 1, textAlign: 'center', fontSize: 9, color: colors.textMuted },

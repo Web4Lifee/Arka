@@ -56,15 +56,15 @@ export default function PaymentsScreen() {
     <View style={[styles.screen, { paddingTop: insets.top + space.md }]}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <AppText variant="title">Pagesat</AppText>
+          <AppText variant="title">Payments</AppText>
           <AppText variant="caption">
-            {people.length === 1 ? '1 person i regjistruar' : `${people.length} persona të regjistruar`}
+            {people.length === 1 ? '1 person registered' : `${people.length} people registered`}
           </AppText>
         </View>
-        <IconButton icon="scan" label="Skano listën" size={46} onPress={() => router.push('/scan')} />
+        <IconButton icon="scan" label="Scan a list" size={46} onPress={() => router.push('/scan')} />
         <IconButton
           icon="personAdd"
-          label="Regjistro person të ri"
+          label="Register a new person"
           color="#fff"
           background={colors.primary}
           size={46}
@@ -78,18 +78,18 @@ export default function PaymentsScreen() {
 
       {searching ? (
         <AppText variant="label" style={styles.listLabel}>
-          {pending ? 'Duke kërkuar…' : `Sugjerime · ${results.length}`}
+          {pending ? 'Searching…' : `Matches · ${results.length}`}
         </AppText>
       ) : people.length > 0 ? (
         <View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-            <Chip label={`Të gjithë · ${people.length}`} selected={filter === 'all'} onPress={() => setFilter('all')} />
+            <Chip label={`Everyone · ${people.length}`} selected={filter === 'all'} onPress={() => setFilter('all')} />
             <Chip
-              label={`Pa paguar ${info.label(season)} · ${counts.unpaid}`}
+              label={`Unpaid ${info.label(season)} · ${counts.unpaid}`}
               selected={filter === 'unpaid'}
               onPress={() => setFilter('unpaid')}
             />
-            <Chip label={`Paguar · ${counts.paid}`} selected={filter === 'paid'} onPress={() => setFilter('paid')} />
+            <Chip label={`Paid · ${counts.paid}`} selected={filter === 'paid'} onPress={() => setFilter('paid')} />
           </ScrollView>
         </View>
       ) : null}
@@ -109,21 +109,21 @@ export default function PaymentsScreen() {
           pending ? undefined : people.length === 0 ? (
             <EmptyState
               icon="people"
-              title="Ende s'ka persona"
-              message="Regjistroni personat që paguajnë për mirëmbajtjen e oborrit."
-              action={<Button label="Regjistro personin e parë" icon="personAdd" onPress={() => router.push('/person/new')} />}
+              title="No people yet"
+              message="Register the people who pay for the yard maintenance."
+              action={<Button label="Register the first person" icon="personAdd" onPress={() => router.push('/person/new')} />}
             />
           ) : searching ? (
             <EmptyState
               icon="search"
-              title="Nuk u gjet askush"
-              message={`Asnjë person nuk përputhet me "${debounced.trim()}".`}
-              action={<Button label={`Regjistro "${debounced.trim()}"`} icon="personAdd" variant="secondary" onPress={registerFromQuery} />}
+              title="Nobody found"
+              message={`Nobody matches "${debounced.trim()}".`}
+              action={<Button label={`Register "${debounced.trim()}"`} icon="personAdd" variant="secondary" onPress={registerFromQuery} />}
             />
           ) : (
             <EmptyState
               icon={filter === 'paid' ? 'clock' : 'checkCircle'}
-              title={filter === 'paid' ? 'Askush s\'ka paguar ende' : 'Të gjithë kanë paguar'}
+              title={filter === 'paid' ? 'Nobody has paid yet' : 'Everyone has paid'}
             />
           )
         }

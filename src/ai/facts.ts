@@ -1,8 +1,9 @@
+import { computeFund } from '@/data/fund';
 import { buildSeasonInfo } from '@/data/seasons';
 import { computeSeasonStats, seasonStatusMap } from '@/data/stats';
-import { readPeople, readSeasons, readSettings, readTickets } from '@/db/queries';
-import { formatDate, fullName } from '@/lib/format';
-import { comparePeople, searchPeople } from '@/lib/search';
+import { readExpenses, readPeople, readSeasons, readSettings, readTickets } from '@/db/queries';
+import { formatDate, fullName, receiptNumber } from '@/lib/format';
+import { comparePeople, normalize, searchPeople } from '@/lib/search';
 
 function load() {
   const people = readPeople();
@@ -17,6 +18,7 @@ const euros = (n: number) => Math.round(n * 100) / 100;
 export function seasonSummary() {
   const { people, tickets, settings, info } = load();
   const s = computeSeasonStats(people, tickets, settings, info.active);
+  const f = computeFund(people, tickets, readExpenses(), info.active);
   return {
     season: info.label(info.active),
     started: !!info.current,
@@ -31,6 +33,33 @@ export function seasonSummary() {
     extraEuros: euros(s.extra),
     paymentsCount: s.paymentsCount,
     yearlyFeeEuros: settings.annualFee,
+    spentEuros: f.spent,
+    carriedOverEuros: f.opening,
+    leftInFundEuros: f.balance,
+  };
+}
+
+export function findExpenses(query = '', limit = 8) {
+  const { info } = load();
+  const words = normalize(query).split(/s+/).filter((w) => w.length > 1);
+  const all = readExpenses();
+  const hits = words.length
+    ? all.filter((e) => {
+        const text = normalize(`${e.vendor} ${e.category} ${e.note ?? ''}`);
+        return words.every((w) => text.includes(w));
+      })
+    : all.filter((e) => e.season === info.active);
+  return {
+    matched: hits.length,
+    totalEuros: euros(hits.reduce((a, e) => a + e.amount, 0)),
+    expenses: hits.slice(0, limit).map((e) => ({
+      expenseId: e.id,
+      paidTo: e.vendor || '—',
+      category: e.category,
+      amountEuros: e.amount,
+      date: formatDate(e.spentAt),
+      season: info.label(e.season),
+    })),
   };
 }
 
@@ -48,6 +77,17 @@ export function findPeople(query: string, limit = 5) {
       openTickets: own
         .filter((t) => t.status === 'unpaid')
         .map((t) => ({ season: info.label(t.season), amountEuros: t.amount })),
+      payments: [...own]
+        .sort((a, b) => (b.paidAt ?? b.createdAt).localeCompare(a.paidAt ?? a.createdAt))
+        .slice(0, 6)
+        .map((t) => ({
+          paymentId: t.id,
+          receipt: receiptNumber(t.number),
+          amountEuros: t.amount,
+          type: t.kind === 'annual' ? `yearly fee ${info.label(t.season)}` : 'extra',
+          status: t.status,
+          date: formatDate(t.paidAt ?? t.createdAt),
+        })),
     };
   });
 }
@@ -76,6 +116,9 @@ export function recentPayments(count = 5) {
     .sort((a, b) => (b.paidAt ?? '').localeCompare(a.paidAt ?? ''))
     .slice(0, count)
     .map((t) => ({
+      paymentId: t.id,
+      receipt: receiptNumber(t.number),
+      personId: t.personId,
       name: fullName(byId.get(t.personId)!),
       amountEuros: t.amount,
       date: formatDate(t.paidAt!),
@@ -90,5 +133,6 @@ export function contextLine() {
     `Active season: ${info.label(info.active)}${info.current ? '' : ' (not started yet)'}.`,
     `Yearly fee: ${settings.annualFee} euros per person. Season goal: ${settings.goal} euros.`,
     `Registered people: ${people.length}.`,
+    `Expense categories: ${settings.expenseCategories.join(', ')}.`,
   ].join(' ');
 }

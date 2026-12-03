@@ -26,7 +26,7 @@ export function confirm({ title, message, confirmText = 'OK', destructive }: Con
       title,
       message,
       [
-        { text: 'Anulo', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
         { text: confirmText, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
@@ -40,7 +40,7 @@ export function notify(title: string, message?: string) {
 
 export function showError(error: unknown) {
   const message = error instanceof Error ? error.message : undefined;
-  notify('Diçka shkoi keq', message);
+  notify('Something went wrong', message);
 }
 
 export function attempt<T>(fn: () => T): T | undefined {

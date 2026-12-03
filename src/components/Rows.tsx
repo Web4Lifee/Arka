@@ -6,7 +6,7 @@ import { colors, font, radius, space } from '@/constants/theme';
 import { ticketDate, ticketTitle } from '@/data/stats';
 import { formatDate, formatMoney, fullName } from '@/lib/format';
 import { haptic } from '@/lib/platform';
-import type { Person, Ticket } from '@/lib/types';
+import type { Expense, Person, Ticket } from '@/lib/types';
 
 export function PersonRow({ person, onPress }: { person: Person; onPress: () => void }) {
   return (
@@ -23,7 +23,7 @@ export function PersonRow({ person, onPress }: { person: Person; onPress: () => 
           {fullName(person)}
         </AppText>
         <AppText variant="caption" numberOfLines={1}>
-          Babai: {person.fatherName || '—'}
+          Father: {person.fatherName || '—'}
         </AppText>
       </View>
       <Icon name="chevronRight" size={16} color={colors.textFaint} />
@@ -66,9 +66,34 @@ export function TicketRow({
       <View style={{ alignItems: 'flex-end', gap: 2 }}>
         <Text style={[styles.amount, !paid && { color: colors.warning }]}>{formatMoney(ticket.amount)}</Text>
         <Text style={[styles.amountSub, { color: paid ? colors.success : colors.warning }]}>
-          {paid ? 'Paguar' : 'Pa paguar'}
+          {paid ? 'Paid' : 'Unpaid'}
         </Text>
       </View>
+    </Pressable>
+  );
+}
+
+export function ExpenseRow({ expense, onPress }: { expense: Expense; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      <View style={[styles.ticketIcon, { backgroundColor: colors.dangerSoft }]}>
+        <Icon name={expense.photo ? 'receipt' : 'cart'} size={19} color={colors.danger} />
+      </View>
+      <View style={styles.middle}>
+        <AppText variant="bodyStrong" numberOfLines={1}>
+          {expense.vendor || expense.category}
+        </AppText>
+        <AppText variant="caption" numberOfLines={1}>
+          {formatDate(expense.spentAt)} · {expense.category}
+        </AppText>
+      </View>
+      <Text style={styles.amount}>-{formatMoney(expense.amount)}</Text>
     </Pressable>
   );
 }

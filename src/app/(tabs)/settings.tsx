@@ -6,9 +6,9 @@ import { Icon, type IconName } from '@/components/Icon';
 import { AppText, Button, Card, Chip, IconButton } from '@/components/ui';
 import { colors, font, radius, space, TAB_BAR_SPACE } from '@/constants/theme';
 import { useSeasonInfo, useStartSeason } from '@/data/seasons';
-import { addReason, removeReason, updateSettings, wipeEverything } from '@/db/actions';
+import { addCategory, addReason, removeCategory, removeReason, updateSettings, wipeEverything } from '@/db/actions';
 import { seedDemoData } from '@/db/demo';
-import { usePeople, useSettings, useTickets } from '@/db/queries';
+import { useExpenses, usePeople, useSettings, useTickets } from '@/db/queries';
 import { formatDate, formatMoney, MONTHS, parseAmount } from '@/lib/format';
 import { attempt, confirm, haptic, notify } from '@/lib/platform';
 import { printReceipt } from '@/lib/receipt';
@@ -22,10 +22,12 @@ export default function SettingsScreen() {
   const settings = useSettings();
   const peopleCount = usePeople().length;
   const ticketCount = useTickets().length;
+  const expenseCount = useExpenses().length;
 
   const save = (patch: Partial<Settings>) => attempt(() => updateSettings(patch));
 
   const [newReason, setNewReason] = useState('');
+  const [newCategory, setNewCategory] = useState('');
   const [printing, setPrinting] = useState(false);
   const month = settings.seasonStartMonth;
   const info = useSeasonInfo();
@@ -37,15 +39,24 @@ export default function SettingsScreen() {
       haptic.success();
       setNewReason('');
     } else if (newReason.trim()) {
-      notify('Kjo arsye ekziston tashmë');
+      notify('That reason already exists');
+    }
+  };
+
+  const submitCategory = () => {
+    if (addCategory(newCategory)) {
+      haptic.success();
+      setNewCategory('');
+    } else if (newCategory.trim()) {
+      notify('That category already exists');
     }
   };
 
   const loadDemo = async () => {
     const ok = await confirm({
-      title: 'Të shtohen të dhëna prove?',
-      message: '22 persona me pagesa të rastësishme për sezonin e kaluar dhe atë aktual.',
-      confirmText: 'Shto',
+      title: 'Add demo data?',
+      message: '22 people with random payments and expenses for last season and this one.',
+      confirmText: 'Add',
     });
     if (!ok) return;
     attempt(() => {
@@ -56,9 +67,10 @@ export default function SettingsScreen() {
 
   const wipe = async () => {
     const ok = await confirm({
-      title: 'Të fshihen të gjitha të dhënat?',
-      message: 'Personat, pagesat, sezonet, cilësimet dhe biseda me asistentin fshihen nga ky telefon. Nuk kthehen mbrapsht.',
-      confirmText: 'Fshij të gjitha',
+      title: 'Delete all data?',
+      message:
+        'People, payments, expenses with their receipt photos, seasons, settings and the assistant chat are removed from this phone. This can’t be undone.',
+      confirmText: 'Delete everything',
       destructive: true,
     });
     if (!ok) return;
@@ -83,14 +95,14 @@ export default function SettingsScreen() {
           status: 'paid',
           createdAt: now,
           paidAt: now,
-          note: 'Printim prove',
+          note: 'Test print',
         },
-        { id: 'test', firstName: 'Emri', fatherName: 'Babai', lastName: 'Mbiemri', createdAt: now },
+        { id: 'test', firstName: 'First', fatherName: 'Father', lastName: 'Last', createdAt: now },
         settings,
         info.label(info.active),
       );
     } catch (e) {
-      notify('Printimi dështoi', e instanceof Error ? e.message : undefined);
+      notify('Printing failed', e instanceof Error ? e.message : undefined);
     } finally {
       setPrinting(false);
     }
@@ -103,47 +115,47 @@ export default function SettingsScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <View>
-          <AppText variant="title">Cilësimet</AppText>
-          <AppText variant="caption">Profili, kostoja, sezoni dhe arsyet e pagesës</AppText>
+          <AppText variant="title">Settings</AppText>
+          <AppText variant="caption">Profile, goal, season and payment reasons</AppText>
         </View>
 
-        <Section icon="person" title="Profili">
-          <TextSetting label="Emri juaj" value={settings.adminName} onCommit={(v) => save({ adminName: v })} />
+        <Section icon="person" title="Profile">
+          <TextSetting label="Your name" value={settings.adminName} onCommit={(v) => save({ adminName: v })} />
           <Separator />
           <TextSetting
-            label="Titulli në fletëpagesë"
+            label="Title on receipts"
             value={settings.organization}
             onCommit={(v) => save({ organization: v })}
           />
         </Section>
 
-        <Section icon="flag" title="Mbledhja">
+        <Section icon="flag" title="Collection">
           <NumberSetting
-            label="Kostoja e mirëmbajtjes"
-            hint="Shuma që i paguhet mirëmbajtësit të oborrit për sezon"
+            label="Season goal"
+            hint="What the yard maintenance costs per season"
             value={settings.goal}
             onCommit={(v) => save({ goal: v })}
           />
           <Separator />
           <NumberSetting
-            label="Tarifa vjetore për person"
-            hint="Vlen për fletëpagesat e reja"
+            label="Yearly fee per person"
+            hint="Applies to new receipts"
             value={settings.annualFee}
             onCommit={(v) => save({ annualFee: v })}
           />
         </Section>
 
-        <Section icon="calendar" title="Sezoni i mirëmbajtjes">
+        <Section icon="calendar" title="Maintenance season">
           <View style={styles.seasonNow}>
             <View style={[styles.seasonIcon, !current && { backgroundColor: colors.warningSoft }]}>
               <Icon name={current ? 'leaf' : 'clock'} size={22} color={current ? colors.primary : colors.warning} />
             </View>
             <View style={{ flex: 1 }}>
-              <AppText variant="caption">Sezoni aktual</AppText>
-              <AppText variant="heading">{current ? info.label(current.year) : 'Ende pa filluar'}</AppText>
+              <AppText variant="caption">Current season</AppText>
+              <AppText variant="heading">{current ? info.label(current.year) : 'Not started yet'}</AppText>
               {current ? (
                 <AppText variant="caption">
-                  Filloi më {formatDate(current.startedAt)} · {info.range(current.year)}
+                  Started on {formatDate(current.startedAt)} · {info.range(current.year)}
                 </AppText>
               ) : null}
             </View>
@@ -151,8 +163,8 @@ export default function SettingsScreen() {
           <Separator />
 
           <View style={{ gap: space.sm }}>
-            <AppText variant="bodyStrong">Sezoni i radhës: {info.label(info.nextYear)}</AppText>
-            <AppText variant="caption">Muaji i fillimit</AppText>
+            <AppText variant="bodyStrong">Next season: {info.label(info.nextYear)}</AppText>
+            <AppText variant="caption">Start month</AppText>
             <View style={styles.reasons}>
               {MONTHS.map((m, i) => (
                 <Chip
@@ -167,8 +179,8 @@ export default function SettingsScreen() {
           </View>
           <View style={styles.settingRow}>
             <View style={{ flex: 1 }}>
-              <AppText variant="bodyStrong">Viti</AppText>
-              <AppText variant="caption">{current ? 'Plotësohet automatikisht' : 'Viti i sezonit të parë'}</AppText>
+              <AppText variant="bodyStrong">Year</AppText>
+              <AppText variant="caption">{current ? 'Follows automatically' : 'Year of the first season'}</AppText>
             </View>
             {current ? (
               <Text style={styles.stepperValue}>{info.nextYear}</Text>
@@ -176,7 +188,7 @@ export default function SettingsScreen() {
               <View style={styles.stepper}>
                 <IconButton
                   icon="minus"
-                  label="Viti i kaluar"
+                  label="Previous year"
                   size={36}
                   background={colors.surfaceMuted}
                   disabled={isPast(settings.seasonStartYear - 1, month)}
@@ -185,7 +197,7 @@ export default function SettingsScreen() {
                 <Text style={styles.stepperValue}>{settings.seasonStartYear}</Text>
                 <IconButton
                   icon="add"
-                  label="Viti tjetër"
+                  label="Next year"
                   size={36}
                   background={colors.surfaceMuted}
                   onPress={() => save({ seasonStartYear: settings.seasonStartYear + 1 })}
@@ -196,38 +208,60 @@ export default function SettingsScreen() {
           <View style={styles.info}>
             <Icon name="info" size={18} color={colors.primary} />
             <AppText variant="caption" color={colors.text} style={{ flex: 1 }}>
-              Fillon automatikisht më <Text style={styles.b}>{seasonStartLabel(info.nextYear, month)}</Text>: krijohet një fletëpagesë
-              e papaguar ({formatMoney(settings.annualFee)}) për {peopleCount === 1 ? '1 person' : `secilin nga ${peopleCount} personat`}.
-              Mund ta filloni edhe tani me butonin.
+              Starts automatically on <Text style={styles.b}>{seasonStartLabel(info.nextYear, month)}</Text>: an unpaid receipt
+              ({formatMoney(settings.annualFee)}) is created for {peopleCount === 1 ? '1 person' : `each of the ${peopleCount} people`}.
+              You can also start it now with the button.
             </AppText>
           </View>
-          <Button label={`Fillo sezonin ${info.label(info.nextYear)} tani`} icon="calendar" onPress={startSeason} />
+          <Button label={`Start season ${info.label(info.nextYear)} now`} icon="calendar" onPress={startSeason} />
         </Section>
 
-        <Section icon="tag" title="Arsyet e pagesës">
-          <AppText variant="caption">Zgjidhen kur krijoni një pagesë të re. Një pagesë mund të ketë disa arsye.</AppText>
+        <Section icon="tag" title="Payment reasons">
+          <AppText variant="caption">Picked when you create a payment. A payment can have several reasons.</AppText>
           <View style={styles.reasons}>
             {settings.reasons.map((r) => (
               <Chip key={r} label={r} onRemove={() => attempt(() => removeReason(r))} />
             ))}
-            {settings.reasons.length === 0 ? <AppText variant="caption">Nuk ka arsye. Shtoni një më poshtë.</AppText> : null}
+            {settings.reasons.length === 0 ? <AppText variant="caption">No reasons yet. Add one below.</AppText> : null}
           </View>
           <View style={styles.addRow}>
             <TextInput
               value={newReason}
               onChangeText={setNewReason}
-              placeholder="Arsye e re, p.sh. Ndriçimi"
+              placeholder="New reason, e.g. Lighting"
               placeholderTextColor={colors.textFaint}
               onSubmitEditing={submitReason}
               returnKeyType="done"
               style={styles.addInput}
             />
-            <Button label="Shto" icon="add" onPress={submitReason} disabled={!newReason.trim()} />
+            <Button label="Add" icon="add" onPress={submitReason} disabled={!newReason.trim()} />
           </View>
         </Section>
 
-        <Section icon="print" title="Printeri termal">
-          <AppText variant="caption">Gjerësia e letrës</AppText>
+        <Section icon="cart" title="Expense categories">
+          <AppText variant="caption">Used when you add an expense or scan a receipt. The AI picks one of these.</AppText>
+          <View style={styles.reasons}>
+            {settings.expenseCategories.map((c) => (
+              <Chip key={c} label={c} onRemove={() => attempt(() => removeCategory(c))} />
+            ))}
+            {settings.expenseCategories.length === 0 ? <AppText variant="caption">No categories yet. Add one below.</AppText> : null}
+          </View>
+          <View style={styles.addRow}>
+            <TextInput
+              value={newCategory}
+              onChangeText={setNewCategory}
+              placeholder="New category, e.g. Snow removal"
+              placeholderTextColor={colors.textFaint}
+              onSubmitEditing={submitCategory}
+              returnKeyType="done"
+              style={styles.addInput}
+            />
+            <Button label="Add" icon="add" onPress={submitCategory} disabled={!newCategory.trim()} />
+          </View>
+        </Section>
+
+        <Section icon="print" title="Thermal printer">
+          <AppText variant="caption">Paper width</AppText>
           <View style={styles.segment}>
             {([58, 80] as PaperWidth[]).map((w) => {
               const selected = settings.paperWidth === w;
@@ -246,29 +280,29 @@ export default function SettingsScreen() {
               );
             })}
           </View>
-          <Button label="Printo një fletëpagesë prove" icon="print" variant="secondary" loading={printing} onPress={testPrint} />
+          <Button label="Print a test receipt" icon="print" variant="secondary" loading={printing} onPress={testPrint} />
           <AppText variant="caption">
-            Printimi bëhet përmes shërbimit të printimit të telefonit. Për printer termal me Bluetooth në Android, instaloni aplikacionin e
-            shërbimit të printerit (p.sh. RawBT).
+            Printing goes through the phone’s print service. For a Bluetooth thermal printer on Android, install the printer’s
+            print-service app (e.g. RawBT).
           </AppText>
         </Section>
 
-        <Section icon="database" title="Të dhënat">
+        <Section icon="database" title="Data">
           <AppText variant="caption">
-            Gjithçka ruhet vetëm në këtë telefon, në një bazë të dhënash SQLite. Nuk ka server dhe as llogari.
+            Everything is stored only on this phone, in a SQLite database. There is no server and no account.
           </AppText>
           {peopleCount === 0 ? (
-            <Button label="Shto të dhëna prove" icon="sparkles" variant="secondary" onPress={loadDemo} />
+            <Button label="Add demo data" icon="sparkles" variant="secondary" onPress={loadDemo} />
           ) : null}
-          <Button label="Fshi të gjitha të dhënat" icon="trash" variant="dangerSoft" onPress={wipe} />
+          <Button label="Delete all data" icon="trash" variant="dangerSoft" onPress={wipe} />
         </Section>
 
         <View style={styles.footer}>
           <AppText variant="caption" style={{ textAlign: 'center' }}>
-            {peopleCount} persona · {ticketCount} fletëpagesa
+            {peopleCount} people · {ticketCount} receipts · {expenseCount} expenses
           </AppText>
           <AppText variant="caption" style={{ textAlign: 'center', fontSize: 12 }}>
-            Arka · vetëm lokale
+            Arka · local only
           </AppText>
         </View>
       </ScrollView>
@@ -345,12 +379,12 @@ function NumberSetting({
       <View style={{ flex: 1 }}>
         <AppText variant="bodyStrong">{label}</AppText>
         <AppText variant="caption" color={invalid ? colors.danger : undefined}>
-          {invalid ? 'Shkruani një shumë më të madhe se 0' : hint}
+          {invalid ? 'Enter an amount above 0' : hint}
         </AppText>
       </View>
       <View style={[styles.numberWrap, invalid && { borderColor: colors.danger }]}>
         <TextInput
-          value={draft ?? String(value).replace('.', ',')}
+          value={draft ?? String(value)}
           onChangeText={setDraft}
           onBlur={commit}
           onSubmitEditing={commit}

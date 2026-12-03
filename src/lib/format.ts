@@ -1,38 +1,39 @@
 import type { Person } from './types';
 
 export const MONTHS = [
-  'Janar',
-  'Shkurt',
-  'Mars',
-  'Prill',
-  'Maj',
-  'Qershor',
-  'Korrik',
-  'Gusht',
-  'Shtator',
-  'Tetor',
-  'Nëntor',
-  'Dhjetor',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
-export const MONTHS_SHORT = ['Jan', 'Shk', 'Mar', 'Pri', 'Maj', 'Qer', 'Kor', 'Gus', 'Sht', 'Tet', 'Nën', 'Dhj'];
+export const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function formatMoney(value: number): string {
   const rounded = Math.round(value * 100) / 100;
   const hasCents = Math.abs(rounded % 1) > 0.001;
   const [int, dec] = Math.abs(rounded).toFixed(hasCents ? 2 : 0).split('.');
-  return `${rounded < 0 ? '-' : ''}${int}${dec ? `,${dec}` : ''} €`;
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${rounded < 0 ? '-' : ''}€${grouped}${dec ? `.${dec}` : ''}`;
 }
 
 export function parseAmount(input: string): number {
-  const cleaned = input.replace(/\s|€/g, '').replace(',', '.');
+  const cleaned = input.replace(/\s|€/g, '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.');
   if (!/^\d*\.?\d{0,2}$/.test(cleaned) || cleaned === '' || cleaned === '.') return NaN;
   return Number(cleaned);
 }
 
 export function formatDate(iso: string | Date): string {
   const d = typeof iso === 'string' ? new Date(iso) : iso;
-  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`;
+  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
 export function formatTime(iso: string | Date): string {
@@ -48,9 +49,9 @@ export function formatRelative(iso: string, now = new Date()): string {
   const d = new Date(iso);
   const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const days = Math.round((startOf(now) - startOf(d)) / 86_400_000);
-  if (days === 0) return `Sot, ${formatTime(d)}`;
-  if (days === 1) return `Dje, ${formatTime(d)}`;
-  if (days > 1 && days < 7) return `para ${days} ditësh`;
+  if (days === 0) return `Today, ${formatTime(d)}`;
+  if (days === 1) return `Yesterday, ${formatTime(d)}`;
+  if (days > 1 && days < 7) return `${days} days ago`;
   return formatDate(d);
 }
 

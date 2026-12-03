@@ -43,5 +43,24 @@ export type Settings = {
   seasonStartMonth: number;
   seasonStartYear: number;
   reasons: string[];
+  expenseCategories: string[];
   paperWidth: PaperWidth;
 };
+
+export type ExpenseSource = 'manual' | 'scan' | 'assistant';
+
+export type Expense = {
+  id: string;
+  season: number;
+  amount: number;
+  category: string;
+  vendor: string;
+  note?: string;
+  spentAt: string;
+  photo?: string;
+  source: ExpenseSource;
+  createdAt: string;
+};
+
+export type ExpenseInput = Pick<Expense, 'amount' | 'category' | 'vendor' | 'spentAt'> &
+  Partial<Pick<Expense, 'note' | 'photo' | 'source'>>;

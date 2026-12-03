@@ -2,12 +2,13 @@ import { router } from 'expo-router';
 import { useMemo } from 'react';
 
 import { loadChartInput } from '@/charts/analyses';
-import { deleteTicket, updateTicketAmount } from '@/db/actions';
-import { usePeople, useSeasons, useSettings, useTickets } from '@/db/queries';
+import { deleteExpense, deleteTicket, updateExpenseAmount, updateTicketAmount } from '@/db/actions';
+import { readExpenses, useExpenses, usePeople, useSeasons, useSettings, useTickets } from '@/db/queries';
 import { formatMoney, receiptNumber } from '@/lib/format';
 import { attempt, confirm, haptic } from '@/lib/platform';
+import type { Expense } from '@/lib/types';
 
-import { checkNewPayment, runChecks, type Issue, type IssueAction } from './checks';
+import { checkNewExpense, checkNewPayment, runChecks, type Issue, type IssueAction } from './checks';
 import { useDismissed } from './store';
 
 export { dismissIssue } from './store';
@@ -17,59 +18,84 @@ export function useIssues(): Issue[] {
   const tickets = useTickets();
   const settings = useSettings();
   const seasons = useSeasons();
+  const expenses = useExpenses();
   const dismissed = useDismissed();
   return useMemo(
-    () => runChecks({ people, tickets, settings, seasons }).filter((i) => !dismissed.has(i.id)),
-    [people, tickets, settings, seasons, dismissed],
+    () => runChecks({ people, tickets, settings, seasons, expenses }).filter((i) => !dismissed.has(i.id)),
+    [people, tickets, settings, seasons, expenses, dismissed],
   );
 }
 
 export function actionLabel(a: IssueAction): string {
   switch (a.type) {
     case 'fixAmount':
-      return `Ndrysho në ${formatMoney(a.to)}`;
+    case 'fixExpense':
+      return `Change to ${formatMoney(a.to)}`;
     case 'deleteTicket':
-      return 'Fshi të dytën';
+    case 'deleteExpense':
+      return 'Delete the second';
     case 'openPerson':
-      return 'Hap kartelën';
+      return 'Open person';
     case 'openTicket':
-      return 'Shiko';
+    case 'openExpense':
+      return 'View';
   }
 }
 
-export async function runAction(a: IssueAction) {
-  if (a.type === 'openPerson') return router.push(`/person/${a.personId}`);
-  if (a.type === 'openTicket') return router.push(`/ticket/${a.ticketId}`);
-  if (a.type === 'fixAmount') {
-    const ok = await confirm({
-      title: `Të ndryshohet shuma në ${formatMoney(a.to)}?`,
-      message: `Nga ${formatMoney(a.from)} në ${formatMoney(a.to)}.`,
-      confirmText: 'Ndrysho',
-    });
-    if (!ok) return;
-    attempt(() => {
-      updateTicketAmount(a.ticketId, a.to);
-      haptic.success();
-    });
-    return;
-  }
+async function changeAmount(from: number, to: number, apply: () => void) {
   const ok = await confirm({
-    title: `Të fshihet ${receiptNumber(a.number)}?`,
-    message: `Pagesa prej ${formatMoney(a.amount)} fshihet. Nuk kthehet mbrapsht.`,
-    confirmText: 'Fshij',
-    destructive: true,
+    title: `Change the amount to ${formatMoney(to)}?`,
+    message: `From ${formatMoney(from)} to ${formatMoney(to)}.`,
+    confirmText: 'Change',
   });
   if (!ok) return;
   attempt(() => {
-    deleteTicket(a.ticketId);
+    apply();
+    haptic.success();
+  });
+}
+
+async function remove(title: string, message: string, apply: () => void) {
+  const ok = await confirm({ title, message: `${message} This can’t be undone.`, confirmText: 'Delete', destructive: true });
+  if (!ok) return;
+  attempt(() => {
+    apply();
     haptic.warning();
   });
 }
 
-export async function confirmPayments(payments: { personId: string; amount: number }[], windowMinutes = 15): Promise<boolean> {
+export async function runAction(a: IssueAction) {
+  switch (a.type) {
+    case 'openPerson':
+      return router.push(`/person/${a.personId}`);
+    case 'openTicket':
+      return router.push(`/ticket/${a.ticketId}`);
+    case 'openExpense':
+      return router.push({ pathname: '/expense/[id]', params: { id: a.expenseId } });
+    case 'fixAmount':
+      return changeAmount(a.from, a.to, () => updateTicketAmount(a.ticketId, a.to));
+    case 'fixExpense':
+      return changeAmount(a.from, a.to, () => updateExpenseAmount(a.expenseId, a.to));
+    case 'deleteTicket':
+      return remove(`Delete ${receiptNumber(a.number)}?`, `The ${formatMoney(a.amount)} payment is deleted.`, () =>
+        deleteTicket(a.ticketId),
+      );
+    case 'deleteExpense':
+      return remove(`Delete this expense?`, `${a.label} · ${formatMoney(a.amount)} is deleted.`, () => deleteExpense(a.expenseId));
+  }
+}
+
+function confirmWarnings(warnings: string[]): Promise<boolean> {
+  if (!warnings.length) return Promise.resolve(true);
+  const shown = warnings.slice(0, 4).join('\n\n') + (warnings.length > 4 ? `\n\n…and ${warnings.length - 4} more.` : '');
+  return confirm({ title: 'Check before saving', message: shown, confirmText: 'Save anyway' });
+}
+
+export function confirmPayments(payments: { personId: string; amount: number }[], windowMinutes = 15): Promise<boolean> {
   const input = loadChartInput();
-  const warnings = payments.flatMap((p) => checkNewPayment(input, p, windowMinutes));
-  if (!warnings.length) return true;
-  const shown = warnings.slice(0, 4).join('\n\n') + (warnings.length > 4 ? `\n\n…dhe ${warnings.length - 4} të tjera.` : '');
-  return confirm({ title: 'Kontrolloni para se të ruhet', message: shown, confirmText: 'Ruaje gjithsesi' });
+  return confirmWarnings(payments.flatMap((p) => checkNewPayment(input, p, windowMinutes)));
+}
+
+export function confirmExpense(input: Pick<Expense, 'amount' | 'category' | 'vendor' | 'spentAt'>, ignoreId?: string): Promise<boolean> {
+  return confirmWarnings(checkNewExpense(readExpenses(), input, ignoreId));
 }

@@ -22,7 +22,7 @@ export function GuardCard() {
     return (
       <View style={styles.calm}>
         <Icon name="shield" size={15} color={colors.success} />
-        <Text style={styles.calmText}>Kujdestari: gjithçka duket në rregull</Text>
+        <Text style={styles.calmText}>Guardian: everything looks fine</Text>
       </View>
     );
   }
@@ -37,7 +37,7 @@ export function GuardCard() {
           <Icon name="shield" size={16} color={urgent ? colors.danger : colors.primary} />
         </View>
         <Text style={styles.headTitle}>
-          Kujdestari · {issues.length === 1 ? '1 gjë' : `${issues.length} gjëra`} për t’u parë
+          Guardian · {issues.length === 1 ? '1 thing' : `${issues.length} things`} to check
         </Text>
       </View>
 
@@ -47,7 +47,7 @@ export function GuardCard() {
 
       {issues.length > 3 ? (
         <Pressable hitSlop={6} onPress={() => setAll((v) => !v)}>
-          <Text style={styles.more}>{all ? 'Më pak' : `Shiko të gjitha (${issues.length})`}</Text>
+          <Text style={styles.more}>{all ? 'Show less' : `Show all (${issues.length})`}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -89,7 +89,7 @@ function Item({ issue }: { issue: Issue }) {
           </View>
         ) : null}
       </View>
-      <Pressable accessibilityLabel="Mos e shfaq më" hitSlop={10} onPress={() => dismissIssue(issue.id)} style={styles.close}>
+      <Pressable accessibilityLabel="Don’t show again" hitSlop={10} onPress={() => dismissIssue(issue.id)} style={styles.close}>
         <Icon name="close" size={12} color={colors.textFaint} />
       </Pressable>
     </View>

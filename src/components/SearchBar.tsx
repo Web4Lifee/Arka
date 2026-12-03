@@ -11,7 +11,7 @@ type Props = {
   pending?: boolean;
 };
 
-export function SearchBar({ value, onChangeText, placeholder = 'Kërko me emër ose mbiemër', autoFocus, pending }: Props) {
+export function SearchBar({ value, onChangeText, placeholder = 'Search by first or last name', autoFocus, pending }: Props) {
   return (
     <View style={styles.wrap}>
       <Icon name="search" size={20} color={colors.textMuted} />
@@ -29,7 +29,7 @@ export function SearchBar({ value, onChangeText, placeholder = 'Kërko me emër 
       {pending ? (
         <ActivityIndicator size="small" color={colors.primary} />
       ) : value ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Pastro kërkimin" hitSlop={10} onPress={() => onChangeText('')} style={styles.clear}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => onChangeText('')} style={styles.clear}>
           <Icon name="close" size={14} color={colors.textMuted} />
         </Pressable>
       ) : null}

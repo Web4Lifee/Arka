@@ -53,6 +53,11 @@ const ICONS = {
   camera: { ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' },
   photo: { ios: 'photo.on.rectangle', android: 'photo_library', web: 'photo_library' },
   shield: { ios: 'checkmark.shield.fill', android: 'verified_user', web: 'verified_user' },
+  cart: { ios: 'cart.fill', android: 'shopping_cart', web: 'shopping_cart' },
+  report: { ios: 'doc.richtext.fill', android: 'description', web: 'description' },
+  share: { ios: 'square.and.arrow.up', android: 'share', web: 'share' },
+  moneyIn: { ios: 'arrow.down.left', android: 'south_west', web: 'south_west' },
+  moneyOut: { ios: 'arrow.up.right', android: 'north_east', web: 'north_east' },
 } satisfies Record<string, SymbolName>;
 
 export type IconName = keyof typeof ICONS;

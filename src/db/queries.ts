@@ -1,17 +1,31 @@
-import type { Person, SeasonRecord, Settings, Ticket } from '@/lib/types';
+import type { Expense, Person, SeasonRecord, Settings, Ticket } from '@/lib/types';
 
 import { db } from './client';
 import { liveQuery } from './live';
 
 export const DEFAULT_SETTINGS: Settings = {
-  adminName: 'Administratori',
-  organization: 'Mirëmbajtja e Oborrit',
+  adminName: 'Admin',
+  organization: 'Yard Maintenance',
   goal: 2500,
   annualFee: 35,
   seasonStartMonth: 9,
   seasonStartYear: 2027,
-  reasons: ['Mirëmbajtja e oborrit', 'Kositja e barit', 'Pastrimi'],
+  reasons: ['Yard maintenance', 'Grass mowing', 'Cleaning'],
+  expenseCategories: ['Grass mowing', 'Cleaning', 'Tools & supplies', 'Repairs', 'Electricity', 'Other'],
   paperWidth: 58,
+};
+
+type ExpenseRow = {
+  id: string;
+  season: number;
+  amount_cents: number;
+  category: string;
+  vendor: string;
+  note: string | null;
+  spent_at: string;
+  photo: string | null;
+  source: Expense['source'];
+  created_at: string;
 };
 
 type PersonRow = {
@@ -90,6 +104,28 @@ export function readTicket(id: string): Ticket | undefined {
   return row ? mapTicket(row) : undefined;
 }
 
+const mapExpense = (r: ExpenseRow): Expense => ({
+  id: r.id,
+  season: r.season,
+  amount: toEuros(r.amount_cents),
+  category: r.category,
+  vendor: r.vendor,
+  note: r.note ?? undefined,
+  spentAt: r.spent_at,
+  photo: r.photo ?? undefined,
+  source: r.source,
+  createdAt: r.created_at,
+});
+
+export function readExpenses(): Expense[] {
+  return db.getAllSync<ExpenseRow>('SELECT * FROM expenses ORDER BY spent_at DESC, created_at DESC').map(mapExpense);
+}
+
+export function readExpense(id: string): Expense | undefined {
+  const row = db.getFirstSync<ExpenseRow>('SELECT * FROM expenses WHERE id = ?', id);
+  return row ? mapExpense(row) : undefined;
+}
+
 export function readSeasons(): SeasonRecord[] {
   return db
     .getAllSync<{ year: number; month: number; started_at: string }>('SELECT * FROM seasons ORDER BY year')
@@ -115,3 +151,4 @@ export const usePeople = liveQuery(readPeople);
 export const useTickets = liveQuery(readTickets);
 export const useSeasons = liveQuery(readSeasons);
 export const useSettings = liveQuery(readSettings);
+export const useExpenses = liveQuery(readExpenses);

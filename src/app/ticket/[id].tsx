@@ -24,15 +24,15 @@ export default function TicketScreen() {
   const settings = useSettings();
   const info = useSeasonInfo();
 
-  const [amountText, setAmountText] = useState(() => (ticket ? String(ticket.amount).replace('.', ',') : ''));
+  const [amountText, setAmountText] = useState(() => (ticket ? String(ticket.amount) : ''));
   const [printing, setPrinting] = useState(false);
   const [justPaid, setJustPaid] = useState(false);
 
   if (!ticket || !person) {
     return (
       <View style={styles.screen}>
-        <ScreenHeader title="Fletëpagesa" />
-        <EmptyState icon="receipt" title="Fletëpagesa nuk ekziston" message="Mund të jetë fshirë." />
+        <ScreenHeader title="Receipt" />
+        <EmptyState icon="receipt" title="Receipt not found" message="It may have been deleted." />
       </View>
     );
   }
@@ -47,7 +47,7 @@ export default function TicketScreen() {
     try {
       await printReceipt(ticket, person, settings, info.label(ticket.season));
     } catch (e) {
-      notify('Printimi dështoi', e instanceof Error ? e.message : undefined);
+      notify('Printing failed', e instanceof Error ? e.message : undefined);
     } finally {
       setPrinting(false);
     }
@@ -63,23 +63,23 @@ export default function TicketScreen() {
 
   const onMarkUnpaid = async () => {
     const ok = await confirm({
-      title: 'Të kthehet në pa paguar?',
-      message: 'Pagesa do të hiqet nga totali i mbledhur.',
-      confirmText: 'Po, ktheje',
+      title: 'Mark as unpaid?',
+      message: 'The payment is removed from the collected total.',
+      confirmText: 'Mark unpaid',
     });
     if (!ok) return;
     attempt(() => {
       markUnpaid(ticket.id);
-      setAmountText(String(ticket.due ?? ticket.amount).replace('.', ','));
+      setAmountText(String(ticket.due ?? ticket.amount));
       setJustPaid(false);
     });
   };
 
   const onDelete = async () => {
     const ok = await confirm({
-      title: 'Të fshihet fletëpagesa?',
-      message: `${receiptNumber(ticket.number)} · ${formatMoney(ticket.amount)}. Ky veprim nuk kthehet mbrapsht.`,
-      confirmText: 'Fshij',
+      title: 'Delete this receipt?',
+      message: `${receiptNumber(ticket.number)} · ${formatMoney(ticket.amount)}. This can’t be undone.`,
+      confirmText: 'Delete',
       destructive: true,
     });
     if (!ok) return;
@@ -90,14 +90,14 @@ export default function TicketScreen() {
     });
   };
 
-  const banner = created === '1' ? 'Pagesa u ruajt me sukses' : justPaid ? 'Fletëpagesa u shënua si e paguar' : null;
+  const banner = created === '1' ? 'Payment saved' : justPaid ? 'Receipt marked as paid' : null;
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScreenHeader
-        title="Fletëpagesa"
+        title="Receipt"
         subtitle={receiptNumber(ticket.number)}
-        right={<IconButton icon="trash" label="Fshij fletëpagesën" color={colors.danger} onPress={onDelete} />}
+        right={<IconButton icon="trash" label="Delete receipt" color={colors.danger} onPress={onDelete} />}
       />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}
@@ -128,22 +128,22 @@ export default function TicketScreen() {
             <Pressableish onPress={() => router.push(`/person/${person.id}`)}>
               <Avatar person={person} size={40} />
               <View style={{ flex: 1 }}>
-                <AppText variant="caption">Paguesi</AppText>
+                <AppText variant="caption">Paid by</AppText>
                 <AppText variant="bodyStrong">{formalName(person)}</AppText>
               </View>
               <Icon name="chevronRight" size={16} color={colors.textFaint} />
             </Pressableish>
 
-            <Line label="Lloji" value={ticket.kind === 'annual' ? 'Tarifa vjetore' : 'Pagesë shtesë'} />
-            <Line label="Sezoni" value={`${info.label(ticket.season)} · ${info.range(ticket.season)}`} />
-            {ticket.kind === 'annual' && ticket.due ? <Line label="Tarifa" value={formatMoney(ticket.due)} /> : null}
-            {extra > 0 ? <Line label="Pagesë shtesë" value={formatMoney(extra)} /> : null}
-            <Line label="Krijuar më" value={formatDateTime(ticket.createdAt)} />
-            {ticket.paidAt ? <Line label="Paguar më" value={formatDateTime(ticket.paidAt)} /> : null}
-            <Line label="Pranoi" value={settings.adminName} />
+            <Line label="Type" value={ticket.kind === 'annual' ? 'Yearly fee' : 'Extra payment'} />
+            <Line label="Season" value={`${info.label(ticket.season)} · ${info.range(ticket.season)}`} />
+            {ticket.kind === 'annual' && ticket.due ? <Line label="Fee" value={formatMoney(ticket.due)} /> : null}
+            {extra > 0 ? <Line label="Extra" value={formatMoney(extra)} /> : null}
+            <Line label="Created" value={formatDateTime(ticket.createdAt)} />
+            {ticket.paidAt ? <Line label="Paid" value={formatDateTime(ticket.paidAt)} /> : null}
+            <Line label="Received by" value={settings.adminName} />
 
             <View style={{ gap: 8 }}>
-              <AppText variant="caption">Arsyet e pagesës</AppText>
+              <AppText variant="caption">Payment reasons</AppText>
               <View style={styles.reasons}>
                 {ticket.reasons.length ? (
                   ticket.reasons.map((r) => (
@@ -170,15 +170,15 @@ export default function TicketScreen() {
 
         {paid ? (
           <View style={{ gap: space.sm }}>
-            <Button label="Printo fletëpagesën" icon="print" size="lg" loading={printing} onPress={onPrint} />
+            <Button label="Print receipt" icon="print" size="lg" loading={printing} onPress={onPrint} />
             {ticket.kind === 'annual' ? (
-              <Button label="Kthe në pa paguar" icon="undo" variant="ghost" onPress={onMarkUnpaid} />
+              <Button label="Mark as unpaid" icon="undo" variant="ghost" onPress={onMarkUnpaid} />
             ) : null}
           </View>
         ) : (
           <View style={styles.payBox}>
-            <AppText variant="heading">Regjistro pagesën</AppText>
-            <AppText variant="caption">Mund ta ndryshoni shumën nëse personi paguan më shumë se tarifa.</AppText>
+            <AppText variant="heading">Record the payment</AppText>
+            <AppText variant="caption">You can change the amount if the person pays more than the fee.</AppText>
             <View style={styles.amountInputWrap}>
               <TextInput
                 value={amountText}
@@ -191,15 +191,15 @@ export default function TicketScreen() {
             </View>
             {!amountValid ? (
               <AppText variant="caption" color={colors.danger}>
-                Shkruani një shumë të vlefshme
+                Enter a valid amount
               </AppText>
             ) : ticket.due && amount > ticket.due ? (
               <AppText variant="caption" color={colors.success}>
-                Tarifa {formatMoney(ticket.due)} + {formatMoney(amount - ticket.due)} shtesë
+                Fee {formatMoney(ticket.due)} + {formatMoney(amount - ticket.due)} extra
               </AppText>
             ) : null}
-            <Button label="Shëno si të paguar" icon="checkCircle" size="lg" disabled={!amountValid} onPress={onMarkPaid} />
-            <Button label="Printo si të papaguar" icon="print" variant="secondary" loading={printing} onPress={onPrint} />
+            <Button label="Mark as paid" icon="checkCircle" size="lg" disabled={!amountValid} onPress={onMarkPaid} />
+            <Button label="Print as unpaid" icon="print" variant="secondary" loading={printing} onPress={onPrint} />
           </View>
         )}
       </ScrollView>
